@@ -167,6 +167,23 @@ compinit -i
 """)
         self.assertEqual(result.stdout, "registered _yazpt_preset_completion yazpt_load_preset\ninitializing -i\n")
 
+    @unittest.skipUnless(sys.platform == "darwin", "requires the macOS SDK hook")
+    def test_gcloud_completion_loads_after_compdef(self):
+        self.shell_fixture()
+        self.env["HOMEBREW_PREFIX"] = str(self.home)
+        sdk = self.home / "share/google-cloud-sdk"
+        sdk.mkdir(parents=True)
+        (sdk / "path.zsh.inc").write_text("SDK_PATH_LOADED=true\n")
+        (sdk / "completion.zsh.inc").write_text(
+            '[[ $SDK_PATH_LOADED == true ]] && (( $+functions[compdef] )) || return 1\n'
+            'compdef _fixture_gcloud gcloud\n'
+        )
+        with self.terminal() as (master, proc):
+            self.read_terminal_until(master, b"\x1b[?2004h")
+            os.write(master, b'print -r -- "${_comps[gcloud]}"; exit 0\n')
+            self.read_terminal_until(master, b"\r\n_fixture_gcloud")
+            self.assertEqual(proc.wait(timeout=3), 0)
+
     @unittest.skipUnless(shutil.which("tmux"), "requires tmux")
     def test_tmux_loads_vi_bindings_and_theme_with_custom_styles(self):
         config = self.copy("dot_tmux.conf", ".tmux.conf")

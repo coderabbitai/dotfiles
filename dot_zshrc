@@ -124,11 +124,9 @@ if (( $+commands[thefuck] )); then
 fi
 
 if [[ $OSTYPE == 'darwin'* ]]; then
-  for _sdk_file in path completion; do
-    _sdk_path="$HOMEBREW_PREFIX/share/google-cloud-sdk/$_sdk_file.zsh.inc"
-    [[ -r "$_sdk_path" ]] && source "$_sdk_path"
-  done
-  unset _sdk_file _sdk_path
+  _sdk_path="$HOMEBREW_PREFIX/share/google-cloud-sdk/path.zsh.inc"
+  [[ -r "$_sdk_path" ]] && source "$_sdk_path"
+  unset _sdk_path
 fi
 
 PS1='%~ %# '
@@ -254,8 +252,9 @@ function configure_yazpt {
 }
 
 if (( $+functions[zinit] )); then
-  zinit ice ver"8635728114b040ea285d12f335c1ba7271c1fb28" as'null' nocd lucid \
-    atload'!_dotfiles_load_yazpt "${ZINIT[PLUGINS_DIR]}/jakshin---yazpt/yazpt.zsh-theme"'
+  zinit ice ver"8635728114b040ea285d12f335c1ba7271c1fb28" wait'!0' as'null' nocd lucid \
+    atload'_dotfiles_load_yazpt "${ZINIT[PLUGINS_DIR]}/jakshin---yazpt/yazpt.zsh-theme" &&
+      configure_yazpt && yazpt_precmd'
   zinit light jakshin/yazpt
 
   # install git-extras via zinit instead of brew
@@ -349,6 +348,11 @@ function _dotfiles_refresh_completions() {
 zvm_after_init() {
   _dotfiles_add_completion_paths
   _dotfiles_init_completions
+  # The SDK completion script starts compinit itself if compdef is missing.
+  local sdk_completion="$HOMEBREW_PREFIX/share/google-cloud-sdk/completion.zsh.inc"
+  if [[ $OSTYPE == darwin* && -r "$sdk_completion" ]] && (( $+functions[compdef] )); then
+    source "$sdk_completion"
+  fi
   load_fzf_bindings
   (( $+functions[zinit] )) || return 0
 
@@ -497,7 +501,6 @@ _dotfiles_prompt_layout=$PROMPT_LAYOUT
 if [ -f ~/.zshrc_local ]; then
   source ~/.zshrc_local
 fi
-(( $+functions[yazpt_precmd] )) && configure_yazpt
 
 if [ -z "$CHEERS_ENABLED" ]; then
   CHEERS_ENABLED=true
