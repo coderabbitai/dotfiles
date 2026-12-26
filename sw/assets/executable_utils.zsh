@@ -119,6 +119,7 @@ zstyle ':notify:*' command-complete-timeout 1
 zstyle ':notify:*' always-check-active-window yes
 zstyle ':notify:*' enable-on-ssh yes
 zstyle ':notify:*' notifier term-notify
+zstyle ':notify:term-notify' prefilter _dotfiles_notification_wanted
 zstyle ':notify:*' blacklist-regex 'vim|nvim|less|more|man|top|htop|btm|ssh'
 
 if [[ $OSTYPE == 'linux'* ]]; then
@@ -153,33 +154,24 @@ APP_ATTN_PATTERNS=(
   'turbo'
 )
 
-function term-notify() {
-	local notification_type="$1"
-	local cmd=$(<&0)
-	local attention='none'
-	# check whether last command contained any of the APP_ATTN_PATTERNS
+function _dotfiles_notification_wanted() {
+	local pattern
 	for pattern in "${APP_ATTN_PATTERNS[@]}"; do
-		if [[ $cmd =~ $pattern ]]; then
-			if [[ $notification_type == 'success' ]]; then
-				attention='once'
-			else
-				attention='start'
-			fi
-		fi
+		[[ $1 =~ $pattern ]] && return 0
 	done
+	return 1
+}
 
-	# check whether $attention is not 'none'
-	if [[ $attention != 'none' ]]; then
-		if [[ $OSTYPE == 'darwin'* ]] && [[ "$TERM_PROGRAM" == 'iTerm.app' ]]; then
-			if $ITERM2_INTEGRATION_DETECTED; then
-				$HOME/.iterm2/it2attention $attention
-			fi
-		fi
-		# ring the bell
-		tput bel
-		# pass-through
-		zsh-notify $1 $2 <<<"$cmd"
+function term-notify() {
+	local cmd=$(<&0)
+	_dotfiles_notification_wanted "$cmd" || return 0
+	if [[ $OSTYPE == 'darwin'* && "$TERM_PROGRAM" == 'iTerm.app' ]] && $ITERM2_INTEGRATION_DETECTED; then
+		local attention=start
+		[[ "$1" == success ]] && attention=once
+		"$HOME/.iterm2/it2attention" "$attention"
 	fi
+	tput bel
+	zsh-notify "$1" "$2" <<<"$cmd"
 }
 
 # check if $ZINIT_TURBO is true

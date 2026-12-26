@@ -149,7 +149,9 @@ You can provide additional zshrc settings by adding them to:
   mode, press `vv` to switch to visual mode (it will open `nvim` editor) and in
   that mode you can use GitHub Copilot to build sophisticated commands using AI!
 - Prompt flags: Type `yazpt_explain_git` to understand the meaning of various
-  flags in the prompt.
+  flags in the prompt. The default Git segment refreshes in the background
+  so you can type while Git scans the working tree. Set
+  `ZSH_ASYNC_GIT_PROMPT=false` in `~/.zshrc_local` to wait for Git at each prompt.
 - Forgit: You can use `forgit` as an interactive frontend for various git
   commands. E.g. try `git forgit log`.
 - Desktop notifications: The dotfiles ship [zsh-notify](https://github.com/marzocchi/zsh-notify/tree/9c1dac81a48ec85d742ebf236172b4d92aab2f3f)

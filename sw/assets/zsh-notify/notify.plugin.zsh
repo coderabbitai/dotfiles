@@ -103,17 +103,22 @@ function zsh-notify-before-command() {
 function zsh-notify-after-command() {
     local last_status=$?
 
-    local error_log notifier now time_elapsed
+    [[ -n $zsh_notify_start_time ]] || return 0
+    local error_log notifier prefilter time_elapsed
 
     zstyle -s ':notify:' error-log error_log
     zstyle -s ':notify:' notifier notifier
+    if zstyle -s ":notify:$notifier" prefilter prefilter &&
+       ! "$prefilter" "$zsh_notify_last_command"; then
+        unset zsh_notify_last_command zsh_notify_start_time
+        return 0
+    fi
 
-    touch "$error_log"
     (
         (( time_elapsed = EPOCHSECONDS - zsh_notify_start_time ))
         if _zsh-notify-should-notify "$last_status" "$time_elapsed"; then
-            local result
-            result="$(((last_status == 0)) && echo success || echo error)"
+            local result=success
+            (( last_status == 0 )) || result=error
             "$notifier" "$result" "$time_elapsed" <<< "$zsh_notify_last_command"
         fi
     )  2>&1 | sed 's/^/zsh-notify: /' >> "$error_log"
