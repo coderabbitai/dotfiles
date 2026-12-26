@@ -77,14 +77,9 @@ echo "  email = $email" >>"$HOME"/.gitconfig_local
 chezmoi init git@github.com:coderabbitai/dotfiles.git
 chezmoi apply -v
 
-# run autoupdate script
-echo "Running autoupdate script..."
-~/sw/bin/autoupdate.zsh --force
-# if autoupdate failed, exit
-if [ $? -ne 0 ]; then
-	echo "Failed to run autoupdate script"
-	exit 1
-fi
+# Initial machine setup is explicit and separate from updating dotfiles.
+echo "Installing workstation dependencies..."
+~/sw/bin/sync_brews.sh || exit 1
 
 # reboot computer
 echo "Restarting computer..."

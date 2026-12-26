@@ -64,7 +64,6 @@ is performed automatically on installation.
 ### Git pull all repos script
 
 To update all repos in a directory, run: `pull_all.sh $HOME/work/coderabbitai`.
-This step is performed automatically on auto-updates.
 
 ## Preparing your terminal
 
@@ -77,11 +76,23 @@ This step is performed automatically on auto-updates.
 Homebrew is the default package manager for this environment. You can provide
 private packages by adding them to: `$HOME/.brew_local`
 
-## Autoupdates
+## Updates
 
-This environment is set to autoupdate every 7 days by default. You can trigger
-autoupdates manually by calling `autoupdate.zsh --force` You can provide custom
-autoupdate commands by adding them to: `$HOME/.autoupdate_local.zsh`
+Automatic updates are off by default. Run `~/sw/bin/autoupdate.zsh --force`
+to check for new managed dotfiles. Use `~/sw/bin/autoupdate.zsh --zinit`
+or `~/sw/bin/autoupdate.zsh --vi-mode` to check the stable release published
+by each project. Run the same command again after the cooldown to apply
+the update.
+
+Each candidate commit must have been visible to this machine for 14 days.
+Changing the candidate restarts the wait. This gives upstream time to
+withdraw a bad release. Upstream commit dates do not count toward the wait.
+
+On a fresh machine, use the Zinit command to start the cooldown before setting
+up the interactive shell. The shell uses Zsh's built-in vi keys until a
+cooled-down zsh-vi-mode release is installed. Other installed Zinit plugins
+and Neovim extensions stay at their current versions. The workstation setup script
+`~/sw/bin/sync_brews.sh` remains an explicit way to install other dependencies.
 
 ## zshrc
 
