@@ -26,7 +26,7 @@ jobs:
           sudo apt-get install -y zsh vim neovim shellcheck
       - name: Install test dependencies on macOS
         if: runner.os == 'macOS'
-        run: brew install zsh neovim shellcheck
+        run: brew install zsh neovim shellcheck coreutils
       - name: Check script syntax
         run: |
           zsh -fn dot_zshrc

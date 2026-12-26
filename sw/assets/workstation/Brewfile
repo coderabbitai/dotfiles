@@ -112,7 +112,7 @@ if OS.mac?
   brew "gawk"
   brew "gnu-sed"
   brew "grep"
-    brew "reattach-to-user-namespace"
+  brew "reattach-to-user-namespace"
   brew "terminal-notifier"
   brew "wget"
 

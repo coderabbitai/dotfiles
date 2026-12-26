@@ -66,8 +66,9 @@ discovering or cloning new repositories.
 
 ## Preparing your terminal
 
-- **Nerd fonts**: Please enable a nerd font such as `Hack Nerd Font` in your
-  terminal profile to see icons properly when using `nvim` in terminal mode.
+- **Nerd fonts**: Use a Nerd Font such as Hack in your terminal profile for
+  Neovim icons. The macOS Brewfile installs the bundled fonts. On Linux, install
+  the font you want with your system package manager.
 - **Terminal colors**: See the section about [colors](#colors).
 
 ## Homebrew
