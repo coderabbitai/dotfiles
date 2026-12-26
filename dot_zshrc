@@ -657,6 +657,11 @@ unset ASCII_WELCOME_ENABLED
 unset ASCII_WELCOME_SNOOZE
 unset CNF_TF_ENABLED
 
+# Check the trusted dotfiles and cooled-down releases without holding up the shell.
+if [[ -x "$HOME/sw/bin/autoupdate.zsh" ]]; then
+  "$HOME/sw/bin/autoupdate.zsh" --auto </dev/null >/dev/null 2>&1 &!
+fi
+
 source $HOME/.aliases
 
 if [[ $TERM == *"tmux"* || $TERM == *"screen"* || -n $TMUX ]]; then

@@ -78,11 +78,16 @@ private packages by adding them to: `$HOME/.brew_local`
 
 ## Updates
 
-Automatic updates are off by default. Run `~/sw/bin/autoupdate.zsh --force`
-to pull and apply managed dotfiles directly. Use `~/sw/bin/autoupdate.zsh --zinit`
-or `~/sw/bin/autoupdate.zsh --vi-mode` to check the stable release published
-by each project. Run the same command again after the cooldown to apply
-the update.
+Interactive shells run the updater in the background at most once every
+seven days when Chezmoi uses the CodeRabbit dotfiles repo. To run it now,
+use the tmux picker or run `~/sw/bin/autoupdate.zsh --force`. Both apply the
+managed dotfiles directly, run Homebrew upgrades, and then check the stable
+releases of Zinit and zsh-vi-mode. The existing Homebrew tap configuration
+applies. The scheduled run skips bulk npm, pip, and editor plugin updates. The automatic run logs to
+`${XDG_STATE_HOME:-$HOME/.local/state}/coderabbit-dotfiles/autoupdate.log`.
+
+Use `~/sw/bin/autoupdate.zsh --zinit` or `~/sw/bin/autoupdate.zsh --vi-mode`
+to update either dependency separately.
 
 Each third-party release commit must have been visible to this machine for 14 days.
 Changing the candidate restarts the wait. This gives upstream time to
