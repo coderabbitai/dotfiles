@@ -149,6 +149,53 @@ fuck second
         self.assertEqual(result.stdout, "corrected:first argument\ncorrected:second\n")
         self.assertEqual(self.trace.read_text(), "load\n")
 
+    def test_yazpt_leaves_completion_initialization_to_the_shell(self):
+        helper = self.copy("sw/assets/zsh-prompt.zsh", "sw/assets/zsh-prompt.zsh")
+        theme = self.home / "fixture theme.zsh"
+        theme.write_text(
+            'autoload -Uz compinit\ncompinit -u\n'
+            'compdef _yazpt_preset_completion yazpt_load_preset\nreturn 17\n'
+        )
+        self.env.update(PROMPT_HELPER=str(helper), PROMPT_THEME=str(theme))
+        result = self.run_command("zsh", "-f", "-c", r"""
+source "$PROMPT_HELPER"
+function compinit() { print -r -- "initializing $*"; }
+function compdef() { print -r -- "registered $*"; }
+_dotfiles_load_yazpt "$PROMPT_THEME"
+[[ $? == 17 ]] || exit 1
+compinit -i
+""")
+        self.assertEqual(result.stdout, "registered _yazpt_preset_completion yazpt_load_preset\ninitializing -i\n")
+
+    @unittest.skipUnless(shutil.which("tmux"), "requires tmux")
+    def test_tmux_loads_vi_bindings_and_theme_with_custom_styles(self):
+        config = self.copy("dot_tmux.conf", ".tmux.conf")
+        self.copy("dot_tmux.conf.settings", ".tmux.conf.settings")
+        (self.bin / "tmux").symlink_to(shutil.which("tmux"))
+        plugin = self.home / ".tmux/plugins/tpm/tpm"
+        plugin.parent.mkdir(parents=True)
+        plugin.write_text("#!/bin/sh\nexit 0\n")
+        plugin.chmod(0o755)
+        self.env["TMUX_TMPDIR"] = self.env["TMPDIR"]
+        self.env["SHELL"] = "/bin/sh"
+        (self.home / ".tmux.conf_local").write_text(
+            'tmux_conf_theme_window_status_bell_fg="#ff5500"\n'
+            'tmux_conf_theme_window_status_bell_attr="blink,bold"\n'
+        )
+        try:
+            self.run_command("tmux", "-f", str(config), "new-session", "-d", "/bin/sleep", "20")
+            copy_keys = self.run_command("tmux", "list-keys", "-T", "copy-mode-vi").stdout
+            self.assertRegex(copy_keys, r"\bv\s+send-keys -X begin-selection")
+            self.assertRegex(copy_keys, r"\bC-v\s+send-keys -X rectangle-toggle")
+            session_key = self.run_command("tmux", "list-keys", "-T", "prefix", "C-c").stdout
+            self.assertIn("command-prompt -p new-session", session_key)
+            style = self.run_command("tmux", "show-options", "-gv", "window-status-format").stdout
+            self.assertIn("#{?window_bell_flag,#[fg=#ff5500],}", style)
+            self.assertIn("#{?window_bell_flag,#[blink],}", style)
+            self.assertIn("#{?window_bell_flag,#[bold],}", style)
+        finally:
+            self.run_command("tmux", "kill-server", check=False)
+
     def test_notification_prefilter_is_specific_to_the_selected_notifier(self):
         assets = "sw/assets/zsh-notify"
         plugin = self.copy(f"{assets}/notify.plugin.zsh", f"{assets}/notify.plugin.zsh")

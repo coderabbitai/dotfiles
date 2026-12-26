@@ -10,6 +10,22 @@ function _dotfiles_define_correction_command() {
   }
 }
 
+# Yazpt calls compinit -u when sourced. This theme only needs compdef for
+# its preset commands. Let Zinit record that request for the audited compinit.
+function _dotfiles_load_yazpt() {
+  local theme=$1 previous_compinit=${functions[compinit]-}
+  function compinit() { return 0; }
+  {
+    source "$theme"
+  } always {
+    if [[ -n "$previous_compinit" ]]; then
+      functions[compinit]=$previous_compinit
+    else
+      unfunction compinit
+    fi
+  }
+}
+
 # Keep Yazpt's formatter and Git semantics. Only the default layout is
 # redrawn asynchronously, since custom segments may have side effects.
 function _dotfiles_can_draw_async_git() {
