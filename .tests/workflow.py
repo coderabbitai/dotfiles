@@ -6,6 +6,7 @@ import pty
 import re
 import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -76,9 +77,32 @@ class WorkflowTest(unittest.TestCase):
             try:
                 yield master, proc
             finally:
-                os.close(master)
-                if proc.poll() is None:
-                    proc.kill()
+                # A startup subshell can outlive zsh, even after a clean exit.
+                # start_new_session isolates this group from the test runner.
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                finally:
+                    os.close(master)
+
+    def test_terminal_cleanup_stops_nested_shell_on_early_exit(self):
+        (self.home / ".zshrc").write_text(
+            "unsetopt monitor\n"
+            "(trap '' HUP; print -r -- ready-for-cleanup; exec sleep 10) &\n"
+            "wait\n"
+        )
+        with self.terminal() as (master, proc):
+            self.read_terminal_until(master, b"ready-for-cleanup")
+        deadline = time.monotonic() + 2
+        while True:
+            try:
+                os.killpg(proc.pid, 0)
+            except ProcessLookupError:
+                break
+            if time.monotonic() >= deadline:
+                self.fail("terminal left a process behind in the fixture group")
+            time.sleep(0.02)
 
     def read_terminal_until(self, master, marker):
         output = bytearray()
