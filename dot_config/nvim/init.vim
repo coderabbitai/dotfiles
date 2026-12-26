@@ -1,6 +1,13 @@
 set runtimepath^=~/.vim runtimepath+=~/.vim/after
 let &packpath=&runtimepath
 
+" Prefer the dedicated provider installed by workstation setup. Preserve an explicit override.
+let s:data_home = empty($XDG_DATA_HOME) ? expand('~/.local/share') : $XDG_DATA_HOME
+let s:python_provider = s:data_home . '/coderabbit-dotfiles/neovim-python/bin/python'
+if !exists('g:python3_host_prog') && executable(s:python_provider)
+  let g:python3_host_prog = s:python_provider
+endif
+
 " Note: Plugins are listed in ~/.vimrc
 source ~/.vimrc
 if !exists('g:plugs')

@@ -1,0 +1,40 @@
+name: Dotfiles checks
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  workflow:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install test dependencies on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh vim neovim shellcheck
+      - name: Install test dependencies on macOS
+        if: runner.os == 'macOS'
+        run: brew install zsh neovim shellcheck coreutils
+      - name: Check script syntax
+        run: |
+          zsh -fn dot_zshrc
+          zsh -fn dot_zprofile
+          zsh -fn sw/bin/executable_sync_brews.sh
+          shellcheck sw/bin/executable_{gh_clone_all.sh,pull_all.sh,sync_coderabbitai.sh,sync_fluxninja.sh}
+          shellcheck sw/assets/workstation/executable_*.sh
+      - name: Test updater and workstation flows
+        run: |
+          zsh -f .tests/updates.zsh
+          python3 .tests/workflow.py

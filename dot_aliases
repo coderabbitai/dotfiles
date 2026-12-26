@@ -1,7 +1,7 @@
-eza_options='--links --git --group --changed --time-style long-iso --icons'
-# replace ls with eza
-alias ls='eza $(printf $eza_options)'
-alias tree='eza --tree $(printf $eza_options)'
+if (( $+commands[eza] )); then
+  alias ls='eza --links --git --group --changed --time-style long-iso --icons'
+  alias tree='eza --tree --links --git --group --changed --time-style long-iso --icons'
+fi
 
 # Homebrew stuffs
 alias update="brew update"
@@ -18,18 +18,22 @@ alias q='exit'
 alias c='clear'
 # Search process by name and highlight
 function psgrep() { ps axu | grep -v grep | grep "$@" -i --color=auto; }
-alias du='dust'
-alias df='duf'
-alias curl='curlie'
+(( $+commands[dust] )) && alias du='dust'
+(( $+commands[duf] )) && alias df='duf'
+(( $+commands[curlie] )) && alias curl='curlie'
 
-alias cat='bat -P'
-alias diff='batdiff'
+(( $+commands[bat] )) && alias cat='bat -P'
+(( $+commands[batdiff] )) && alias diff='batdiff'
 alias bathelp='bat --plain --language=help'
 help() {
-    "$@" --help 2>&1 | bathelp
+    if (( $+commands[bat] )); then
+        "$@" --help 2>&1 | bathelp
+    else
+        "$@" --help
+    fi
 }
 
-alias top='btm -b'
+(( $+commands[btm] )) && alias top='btm -b'
 
 if [[ $OSTYPE == 'darwin'* ]]; then
   #icloud drive
@@ -38,4 +42,7 @@ fi
 
 alias k='kubectl'
 
-alias root='cd $(git rev-parse --show-toplevel || echo ".")'
+function root() {
+    local repo_root
+    repo_root=$(git rev-parse --show-toplevel) && cd -- "$repo_root"
+}
