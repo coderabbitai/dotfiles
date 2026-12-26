@@ -152,7 +152,6 @@ if ! command -v brew &> /dev/null; then
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
   # source ~/.zprofile to update PATH
   source ~/.zprofile
-  ~/sw/bin/autoupdate.zsh --force
 fi
 
 figlet -w 80 CodeRabbit Zsh && echo "" 2&>/dev/null
@@ -166,8 +165,6 @@ function expand-command-aliases() {
 	print -rn -- "${functions[expandaliasestmp]#$'\t'}"
 	unset 'functions[expandaliasestmp]'
 }
-
-_brew_completion_update=false
 
 func preexec() {
   export LAST_COMMAND="$(expand-command-aliases "$1")"
@@ -195,20 +192,6 @@ func preexec() {
         echo
       fi
     fi
-  fi
-
-  # if last command contained "brew install" or "brew upgrade" or "brew uninstall" or "brew reinstall" the set _brew_completion_update=1
-  if [[ "$LAST_COMMAND" =~ "brew install" ]] || [[ "$LAST_COMMAND" =~ "brew upgrade" ]] || [[ "$LAST_COMMAND" =~ "brew uninstall" ]] || [[ "$LAST_COMMAND" =~ "brew reinstall" ]]; then
-    
-    _brew_completion_update=true
-  fi
-}
-
-function precmd() {
-  # if _brew_completion_update is set to true, run "zinit update brew-completions"
-  if $_brew_completion_update; then
-    zinit update brew-completions
-    _brew_completion_update=false
   fi
 }
 
@@ -663,9 +646,6 @@ fi
 unset ASCII_WELCOME_ENABLED
 unset ASCII_WELCOME_SNOOZE
 unset CNF_TF_ENABLED
-
-# run $HOME/sw/bin/autoupdate.zsh by eval it's content
-eval "$(cat $HOME/sw/bin/autoupdate.zsh)"
 
 source $HOME/.aliases
 

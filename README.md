@@ -64,7 +64,6 @@ is performed automatically on installation.
 ### Git pull all repos script
 
 To update all repos in a directory, run: `pull_all.sh $HOME/work/coderabbitai`.
-This step is performed automatically on auto-updates.
 
 ## Preparing your terminal
 
@@ -77,11 +76,18 @@ This step is performed automatically on auto-updates.
 Homebrew is the default package manager for this environment. You can provide
 private packages by adding them to: `$HOME/.brew_local`
 
-## Autoupdates
+## Updates
 
-This environment is set to autoupdate every 7 days by default. You can trigger
-autoupdates manually by calling `autoupdate.zsh --force` You can provide custom
-autoupdate commands by adding them to: `$HOME/.autoupdate_local.zsh`
+Opening a shell does not run the dotfiles updater. Run `autoupdate.zsh --force`
+to pull managed dotfiles for review. The flag is retained for existing
+shortcuts. Review with `chezmoi diff`, then apply the changes you approve
+with `chezmoi apply --interactive`.
+
+Dependency maintenance is separate. Review upstream changes before manually
+running `zinit self-update`, updating a specific Zinit plugin, or using
+Neovim's plugin update commands. CoC extension updates are manual, too.
+`~/sw/bin/sync_brews.sh` is the broader workstation setup script. It can
+install or upgrade third-party tools and should be run deliberately.
 
 ## zshrc
 
