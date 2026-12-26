@@ -31,6 +31,8 @@ jobs:
         run: |
           zsh -fn dot_zshrc
           zsh -fn dot_zprofile
+          zsh -fn sw/assets/zsh-prompt.zsh
+          zsh -fn sw/assets/zsh-notify/notify.plugin.zsh
           zsh -fn sw/bin/executable_sync_brews.sh
           shellcheck sw/bin/executable_{gh_clone_all.sh,pull_all.sh,sync_coderabbitai.sh,sync_fluxninja.sh}
           shellcheck sw/assets/workstation/executable_*.sh

@@ -1,4 +1,5 @@
 """Behavior checks that run without touching real checkouts or package managers."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import pty
@@ -63,36 +64,52 @@ class WorkflowTest(unittest.TestCase):
             capture_output=True, text=True, timeout=12, check=check,
         )
 
-    def interact(self, body=b"exit\n"):
+    @contextmanager
+    def terminal(self, cwd=None):
         master, slave = pty.openpty()
         with subprocess.Popen(
-            [shutil.which("zsh"), "-di"], cwd=self.home, env=self.env,
+            [shutil.which("zsh"), "-di"], cwd=cwd or self.home, env=self.env,
             stdin=slave, stdout=slave, stderr=slave, start_new_session=True,
         ) as proc:
             os.close(slave)
-            output = bytearray()
             try:
-                os.write(master, body)
-                deadline = time.monotonic() + 12
-                while time.monotonic() < deadline:
-                    if not select.select([master], [], [], 0.2)[0]:
-                        if proc.poll() is not None:
-                            break
-                        continue
-                    try:
-                        data = os.read(master, 8192)
-                    except OSError:
-                        break
-                    if not data:
-                        break
-                    output.extend(data)
-                proc.wait(timeout=1)
-                self.assertEqual(proc.returncode, 0, output.decode(errors="replace"))
-                return output.decode(errors="replace")
+                yield master, proc
             finally:
                 os.close(master)
                 if proc.poll() is None:
                     proc.kill()
+
+    def read_terminal_until(self, master, marker):
+        output = bytearray()
+        deadline = time.monotonic() + 4
+        while marker not in output and time.monotonic() < deadline:
+            if select.select([master], [], [], 0.2)[0]:
+                output.extend(os.read(master, 8192))
+        self.assertIn(marker, output)
+        return bytes(output)
+
+    def interact(self, body=b"exit\n", *, wait_for_prompt=False):
+        with self.terminal() as (master, proc):
+            if wait_for_prompt:
+                self.read_terminal_until(master, b"\x1b[?2004h")
+            output = bytearray()
+            os.write(master, body)
+            deadline = time.monotonic() + 12
+            while time.monotonic() < deadline:
+                if not select.select([master], [], [], 0.2)[0]:
+                    if proc.poll() is not None:
+                        break
+                    continue
+                try:
+                    data = os.read(master, 8192)
+                except OSError:
+                    break
+                if not data:
+                    break
+                output.extend(data)
+            proc.wait(timeout=1)
+            self.assertEqual(proc.returncode, 0, output.decode(errors="replace"))
+            return output.decode(errors="replace")
 
     def shell_fixture(self):
         for source, target in [
@@ -101,6 +118,7 @@ class WorkflowTest(unittest.TestCase):
             ("sw/assets/base16-gruvbox-dark-medium.config", "sw/assets/base16-gruvbox-dark-medium.config"),
             ("sw/assets/executable_insults.zsh", "sw/assets/insults.zsh"),
             ("sw/assets/zsh_cnf.zsh", "sw/assets/zsh_cnf.zsh"),
+            ("sw/assets/zsh-prompt.zsh", "sw/assets/zsh-prompt.zsh"),
         ]:
             self.copy(source, target)
         # Avoid relying on the host terminal or process ancestry.
@@ -116,6 +134,100 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("\r\nREADY-ghostty", out)
         self.assertNotIn("command not found", out)
         self.assertEqual(self.trace.read_text(), "--auto 14\n")
+
+    def test_correction_command_loads_once_on_first_use(self):
+        self.shell_fixture()
+        self.stub("thefuck", """test "$1" = --alias || exit 98
+          echo load >> "$TRACE"
+          printf '%s\n' 'function fuck() { print -r -- "corrected:$1"; }'""")
+        out = self.interact(
+            b'[[ ! -e "$TRACE" ]] && print LAZY; fuck "first argument"; fuck second; exit 0\n',
+            wait_for_prompt=True,
+        )
+        self.assertIn("\r\nLAZY", out)
+        self.assertIn("\r\ncorrected:first argument", out)
+        self.assertIn("\r\ncorrected:second", out)
+        self.assertEqual(self.trace.read_text(), "load\n")
+
+    def test_notification_prefilter_is_specific_to_the_selected_notifier(self):
+        assets = "sw/assets/zsh-notify"
+        plugin = self.copy(f"{assets}/notify.plugin.zsh", f"{assets}/notify.plugin.zsh")
+        self.copy(f"{assets}/applescript/functions", f"{assets}/applescript/functions")
+        self.env["TERM_PROGRAM"] = "iTerm.app"
+        self.env["NOTIFY_PLUGIN"] = str(plugin)
+        result = self.run_command("zsh", "-f", "-c", r"""
+source "$NOTIFY_PLUGIN"
+function accept() { [[ $1 == 'go test' ]]; }
+function selected() { print -r -- "$1 $(<&0)" >> "$TRACE"; }
+function custom() { print -r -- "custom $(<&0)" >> "$TRACE"; }
+zstyle ':notify:*' error-log "$HOME/notify.log"
+zstyle ':notify:*' check-focus no
+zstyle ':notify:*' command-complete-timeout 0
+zstyle ':notify:*' notifier selected
+zstyle ':notify:selected' prefilter accept
+zsh-notify-before-command ':'
+zsh-notify-after-command
+[[ ! -e "$HOME/notify.log" && ! -e "$TRACE" ]] || exit 1
+zsh-notify-before-command 'go test'
+false
+zsh-notify-after-command
+zstyle ':notify:*' notifier custom
+zsh-notify-before-command ':'
+zsh-notify-after-command
+""")
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(self.trace.read_text(), "error go test\ncustom :\n")
+
+    def test_git_prompt_keeps_input_and_discards_results_from_previous_directory(self):
+        self.shell_fixture()
+        (self.home / "first").mkdir()
+        (self.home / "second").mkdir()
+        (self.home / ".zshrc_local").write_text(r"""
+YAZPT_VCS_ORDER=(git)
+YAZPT_LAYOUT=$_dotfiles_prompt_layout
+YAZPT_RLAYOUT='<exectime>'
+function @yazpt_segment_git() {
+    # Block the first directory's worker until after we change directories.
+    if [[ "${PWD:t}" == first ]]; then
+        for attempt in {1..250}; do
+            [[ -e "$HOME/release-first" ]] && break
+            sleep .02
+        done
+        yazpt_state[git]=stale-branch
+    elif [[ -e "$HOME/release-second" ]]; then
+        yazpt_state[git]="second-branch-optional-locks-$GIT_OPTIONAL_LOCKS"
+    fi
+}
+function .yazpt_parse_layout() {
+    @yazpt_segment_git
+    PS1="[${PWD:t}:$yazpt_state[exit_code]:$yazpt_state[git]] > "
+}
+function precmd() {
+    local -A yazpt_state=(exit_code "$?")
+    .yazpt_parse_layout "$YAZPT_LAYOUT" PS1
+}
+_dotfiles_enable_async_git_prompt
+""")
+
+        with self.terminal(self.home / "first") as (master, proc):
+            self.read_terminal_until(master, b"[first:0:] >")
+            os.write(master, b"cd ../second; false\n")
+            self.read_terminal_until(master, b"[second:1:] >")
+            os.write(master, b"print -r -- entered")
+            (self.home / "release-second").touch()
+            (self.home / "release-first").touch()
+            redraw = self.read_terminal_until(master, b"[second:1:second-branch-optional-locks-0] >")
+            self.assertNotIn(b"stale-branch", redraw)
+            os.write(master, b"-intact; exit 0\n")
+            self.read_terminal_until(master, b"\r\nentered-intact")
+            deadline = time.monotonic() + 4
+            while proc.poll() is None and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.2)[0]:
+                    try:
+                        os.read(master, 8192)
+                    except OSError:
+                        break
+            self.assertEqual(proc.wait(timeout=1), 0)
 
     def test_shell_attaches_selected_tmux_session(self):
         self.shell_fixture()

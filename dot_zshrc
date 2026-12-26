@@ -15,19 +15,16 @@ function should_use_minimal_shell() {
   fi
 
   local pid="$PPID"
-  local comm=''
-  local args=''
+  local parent details
 
   while [[ -n "$pid" && "$pid" != "1" ]]; do
-    comm="$(ps -o comm= -p "$pid" 2>/dev/null)"
-    args="$(ps -o args= -p "$pid" 2>/dev/null)"
-
-    if [[ "$comm" == *"Codex.app"* ]] || [[ "$args" == *"/Applications/Codex.app/"* ]] || \
-       [[ "$args" == *"Resources/codex"* ]] || [[ "$args" == *"Codex Helper"* ]]; then
+    IFS=$' \t' read -r parent details <<< "$(ps -ww -o ppid= -o comm= -o args= -p "$pid" 2>/dev/null)"
+    [[ "$parent" == <-> && "$parent" != "$pid" ]] || break
+    if [[ "$details" == *"Codex.app"* || "$details" == *"Resources/codex"* ||
+          "$details" == *"Codex Helper"* ]]; then
       return 0
     fi
-
-    pid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"
+    pid="$parent"
   done
 
   return 1
@@ -89,6 +86,8 @@ fi
 if (( $+commands[figlet] )); then figlet -w 80 CodeRabbit Zsh; print; fi
 
 source ~/sw/assets/utils.zsh
+source "$HOME/sw/assets/zsh-prompt.zsh"
+zmodload zsh/datetime
 
 # Refresh attachment variables without replacing the pane or replaying input.
 function preexec() {
@@ -120,7 +119,9 @@ function zshexit() {
 setopt globdots
 setopt interactivecomments
 
-(( $+commands[thefuck] )) && eval "$(thefuck --alias)"
+if (( $+commands[thefuck] )); then
+  _dotfiles_define_correction_command
+fi
 
 if [[ $OSTYPE == 'darwin'* ]]; then
   for _sdk_file in path completion; do
@@ -177,8 +178,9 @@ if [[ -r "$_gh_status_file" ]]; then
   fi
 fi
 
-local hour=$(date +%H)
-if (( 23 <= $hour || $hour <= 6 )); then
+local hour
+strftime -s hour '%H' "$EPOCHSECONDS"
+if (( 23 <= 10#$hour || 10#$hour <= 6 )); then
   if [ -n "$yazpt_state[nl]" ] ||  [ -n "$yazpt_state[vcs]" ]; then
     yazpt_state[nl]+=" | "
   fi
@@ -191,6 +193,10 @@ fi
 }
 
 function @yazpt_segment_excuse() {
+if [[ ${_dotfiles_prompt_redraw:-} == true ]]; then
+  yazpt_state[excuse]=$_dotfiles_prompt_excuse
+  return
+fi
 # check whether exit code of last command was not 0 or 127 or 130
 local code="$yazpt_state[exit_code]"
 local excuse_msg=''
@@ -200,6 +206,7 @@ if [[ $code -ne 0 && $code -ne 127 && "$yazpt_state[exit_code]" -ne 130 ]] && $I
   excuse_msg+=$'\n'
 fi
 yazpt_state[excuse]=$excuse_msg
+_dotfiles_prompt_excuse=$excuse_msg
 }
 
 APP_CHEERS_PATTERNS=(
@@ -208,6 +215,10 @@ APP_CHEERS_PATTERNS=(
 )
 
 function @yazpt_segment_cheers() {
+if [[ ${_dotfiles_prompt_redraw:-} == true ]]; then
+  yazpt_state[cheers]=$_dotfiles_prompt_cheers
+  return
+fi
 local do_cheers=false
 local cheers_msg=''
 # check whether exit code of last command was 0
@@ -232,12 +243,14 @@ if $do_cheers; then
   fi
 fi
 yazpt_state[cheers]=$cheers_msg
+_dotfiles_prompt_cheers=$cheers_msg
 }
 
 function configure_yazpt {
   YAZPT_LAYOUT=$PROMPT_LAYOUT
   YAZPT_CWD_COLOR=6 # cyan
   YAZPT_EXECTIME_MIN_SECONDS=1
+  _dotfiles_enable_async_git_prompt
 }
 
 if (( $+functions[zinit] )); then
@@ -492,6 +505,7 @@ if [[ $OSTYPE == 'linux'* ]]; then
   export QT_QPA_FONTDIR=~/.local/share/fonts
 fi
 
+_dotfiles_prompt_layout=$PROMPT_LAYOUT
 # source .zshrc_local if it exists
 if [ -f ~/.zshrc_local ]; then
   source ~/.zshrc_local
@@ -531,15 +545,16 @@ fi
 
 # check timestamp when welcome was last displayed and if it's less than ASCII_WELCOME_SNOOZE then disable ascii art. Also update the timestamp if ascii art is going to be displayed.
 if $ASCII_WELCOME_ENABLED; then
-  if [ -f "$HOME/.ascii_welcome_last_displayed" ]; then
-    if [ "$(($(date +%s) - $(cat $HOME/.ascii_welcome_last_displayed)))" -lt "$ASCII_WELCOME_SNOOZE" ]; then
-      ASCII_WELCOME_ENABLED=false
-    else
-      echo $(date +%s) > $HOME/.ascii_welcome_last_displayed
-    fi
+  _welcome_timestamp=''
+  [[ -r "$HOME/.ascii_welcome_last_displayed" ]] &&
+    read -r _welcome_timestamp < "$HOME/.ascii_welcome_last_displayed"
+  if [[ "$_welcome_timestamp" == <-> ]] &&
+     (( EPOCHSECONDS - 10#$_welcome_timestamp < ASCII_WELCOME_SNOOZE )); then
+    ASCII_WELCOME_ENABLED=false
   else
-    echo $(date +%s) > $HOME/.ascii_welcome_last_displayed
+    print -r -- "$EPOCHSECONDS" > "$HOME/.ascii_welcome_last_displayed"
   fi
+  unset _welcome_timestamp
 fi
 
 # check whether ascii art is enabled
@@ -590,8 +605,11 @@ if [[ $TERM == *"tmux"* || $TERM == *"screen"* || -n $TMUX ]]; then
   echo -e "${YELLOW_BRIGHT} Welcome to ${CYAN_BRIGHT}tmux${RESET}"
   echo -e "${YELLOW_BRIGHT} Press ${CYAN_BRIGHT}<C-a C-Space>${YELLOW_BRIGHT} for fuzzy menu - look for additional commands under ${CYAN_BRIGHT}menu${YELLOW_BRIGHT} selection${RESET}"
   echo -e "${YELLOW_BRIGHT} Press ${CYAN_BRIGHT}F12${YELLOW_BRIGHT} for tmux menu${RESET}"
-else 
-  sessions=$(tmux list-sessions -F "#{session_name}" 2>/dev/null)
+else
+  sessions=''
+  if (( $+commands[tmux] )); then
+    sessions=$(tmux list-sessions -F "#{session_name}" 2>/dev/null)
+  fi
   # check whether $sessions is not empty
   if [ -n "$sessions" ]; then
     echo -e "\n${BOLD}${CYAN_BRIGHT}  == Active tmux Sessions ==${RESET}";
