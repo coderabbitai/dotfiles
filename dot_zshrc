@@ -316,6 +316,27 @@ function load_fzf_bindings() {
   fi
 }
 
+function _dotfiles_prune_retired_brew_completions() {
+  local cache=${ZINIT[COMPLETIONS_DIR]-}
+  [[ -n "$HOMEBREW_PREFIX" && -n "$cache" && -O "$cache" &&
+     "${cache:A}" == "${ZINIT[HOME_DIR]:A}/completions" ]] || return 0
+
+  # Broken earlier entries can shadow a live function later in fpath.
+  # The old configuration linked Homebrew Zsh's entire versioned directory here.
+  local -a dangling=("$cache"/_*(N-@)) target retired=()
+  (( ${#dangling} )) || return 0
+  zmodload zsh/stat || return
+  local link
+  for link in "${dangling[@]}"; do
+    zstat -A target +link -- "$link" 2>/dev/null || continue
+    [[ "$target[1]" == "$HOMEBREW_PREFIX"/Cellar/zsh/*/share/zsh/functions/"${link:t}" ]] &&
+      retired+=("$link")
+  done
+  if (( ${#retired} )); then
+    command rm -f -- "${retired[@]}"
+  fi
+}
+
 function _dotfiles_add_completion_paths() {
   typeset -gU fpath
   local -a local_completions=()
@@ -346,6 +367,7 @@ function _dotfiles_refresh_completions() {
 
 # See - https://github.com/jeffreytse/zsh-vi-mode#execute-extra-commands
 zvm_after_init() {
+  (( $+functions[zinit] )) && _dotfiles_prune_retired_brew_completions
   _dotfiles_add_completion_paths
   _dotfiles_init_completions
   # The SDK completion script starts compinit itself if compdef is missing.

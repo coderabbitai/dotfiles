@@ -184,6 +184,39 @@ compinit -i
             self.read_terminal_until(master, b"\r\n_fixture_gcloud")
             self.assertEqual(proc.wait(timeout=3), 0)
 
+    def test_retired_brew_completion_cannot_shadow_system_functions(self):
+        self.shell_fixture()
+        self.env["HOMEBREW_PREFIX"] = str(self.home)
+        zinit_home = self.home / ".local/share/zinit"
+        completions = zinit_home / "completions"
+        completions.mkdir(parents=True)
+        (zinit_home / "zinit.git").mkdir()
+        (zinit_home / "zinit.git/zinit.zsh").write_text(r"""
+typeset -gA ZINIT=(
+    HOME_DIR "$HOME/.local/share/zinit"
+    COMPLETIONS_DIR "$HOME/.local/share/zinit/completions"
+)
+fpath=("$ZINIT[COMPLETIONS_DIR]" "$fpath[@]")
+function zinit() { :; }
+function zicompinit() { autoload -Uz compinit; compinit -i; }
+function zicdreplay() { :; }
+""")
+        retired = self.home / "Cellar/zsh/5.9.2/share/zsh/functions"
+        (completions / "_setup").symlink_to(retired / "_setup")
+        (completions / "_external").symlink_to(self.home / "external/_external")
+        installed = self.home / "Cellar/zsh/current/share/zsh/functions"
+        installed.mkdir(parents=True)
+        (installed / "_fixture").write_text("#compdef fixture\n")
+        (completions / "_fixture").symlink_to(installed / "_fixture")
+        with self.terminal() as (master, proc):
+            self.read_terminal_until(master, b"\x1b[?2004h")
+            os.write(master, b'print -r -- "core=${+functions[_setup]} custom=${_comps[fixture]}"; exit 0\n')
+            self.read_terminal_until(master, b"\r\ncore=1 custom=_fixture")
+            self.assertEqual(proc.wait(timeout=3), 0)
+        self.assertFalse((completions / "_setup").is_symlink())
+        self.assertTrue((completions / "_fixture").is_symlink())
+        self.assertTrue((completions / "_external").is_symlink())
+
     @unittest.skipUnless(shutil.which("tmux"), "requires tmux")
     def test_tmux_loads_vi_bindings_and_theme_with_custom_styles(self):
         config = self.copy("dot_tmux.conf", ".tmux.conf")
