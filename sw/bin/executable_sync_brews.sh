@@ -2,10 +2,28 @@
 
 # Run all Homebrew installs in non-interactive mode.
 export HOMEBREW_NO_ASK=1
-export HOMEBREW_NO_REQUIRE_TAP_TRUST=1
+
+# Trust only sources named by this setup. Keep Terraform at formula scope.
+trust_configured_brews() {
+  local tap_list tap
+  local -a installed_taps trusted_taps
+  tap_list=$(brew tap) || return 1
+  installed_taps=( "${(@f)tap_list}" )
+  for tap in molovo/revolver claui/whence noahgorstein/tap anomalyco/tap; do
+    if (( ${installed_taps[(Ie)$tap]} )); then
+      trusted_taps+=( "$tap" )
+    fi
+  done
+  if (( ${#trusted_taps} )); then
+    brew trust --tap "${trusted_taps[@]}" || return 1
+  fi
+  if (( ${installed_taps[(Ie)hashicorp/tap]} )); then
+    brew trust --formula hashicorp/tap/terraform || return 1
+  fi
+}
 
 upgrade_brews() {
-  brew update && brew upgrade && brew cleanup
+  trust_configured_brews && brew update && brew upgrade && brew cleanup
 }
 
 if [[ "${1-}" == --upgrade-only ]]; then
@@ -13,8 +31,9 @@ if [[ "${1-}" == --upgrade-only ]]; then
   exit $?
 fi
 
-brew tap molovo/revolver
-brew install --quiet revolver
+brew tap molovo/revolver || exit 1
+brew trust --tap molovo/revolver || exit 1
+brew install --quiet revolver || exit 1
 
 tput civis
 revolver --style 'dots2' start 'Syncing local brews...'

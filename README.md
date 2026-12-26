@@ -82,8 +82,8 @@ Interactive shells run the updater in the background at most once every
 seven days when Chezmoi uses the CodeRabbit dotfiles repo. To run it now,
 use the tmux picker or run `~/sw/bin/autoupdate.zsh --force`. Both apply the
 managed dotfiles directly, run Homebrew upgrades, and then check the stable
-releases of Zinit and zsh-vi-mode. The existing Homebrew tap configuration
-applies. The scheduled run skips bulk npm, pip, and editor plugin updates. The automatic run logs to
+releases of Zinit and zsh-vi-mode. Homebrew trusts the taps listed in the setup script and the specific HashiCorp
+Terraform formula. The scheduled run skips bulk npm, pip, and editor plugin updates. The automatic run logs to
 `${XDG_STATE_HOME:-$HOME/.local/state}/coderabbit-dotfiles/autoupdate.log`.
 
 Use `~/sw/bin/autoupdate.zsh --zinit` or `~/sw/bin/autoupdate.zsh --vi-mode`
