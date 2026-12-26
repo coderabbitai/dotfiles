@@ -78,15 +78,19 @@ private packages by adding them to: `$HOME/.brew_local`
 
 ## Updates
 
-Automatic updates are off by default. Run `autoupdate.zsh --force` to pull
-and apply managed dotfiles. The flag is retained for existing shortcuts.
-Chezmoi still handles conflicts with local edits normally.
+Automatic updates are off by default. Run `~/sw/bin/autoupdate.zsh --force`
+to check for new managed dotfiles, or `~/sw/bin/autoupdate.zsh --zinit` to check
+for the release Zinit publishes as stable. Run the same command again after
+the cooldown to apply the update.
 
-Dependency maintenance is separate. Review upstream changes before manually
-running `zinit self-update`, updating a specific Zinit plugin, or using
-Neovim's plugin update commands. CoC extension updates are manual, too.
-`~/sw/bin/sync_brews.sh` is the broader workstation setup script. It can
-install or upgrade third-party tools and should be run deliberately.
+Each candidate commit must have been visible to this machine for 14 days.
+Changing the candidate restarts the wait. This gives upstream time to
+withdraw a bad release. Upstream commit dates do not count toward the wait.
+
+On a fresh machine, use the Zinit command to start the cooldown before setting
+up the interactive shell. Zinit plugins and Neovim extensions that are already
+installed stay at their current versions. The workstation setup script
+`~/sw/bin/sync_brews.sh` remains an explicit way to install other dependencies.
 
 ## zshrc
 

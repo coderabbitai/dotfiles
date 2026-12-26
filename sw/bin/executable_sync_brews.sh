@@ -28,10 +28,9 @@ brew update && brew upgrade && brew cleanup && brew doctor
 revolver --style 'dots2' start 'Installing parallel tool...'
 brew install --quiet parallel
 
-# check whether ~/.local/share/zinit/zinit.git exists, if not then invoke installation script
-if [ ! -d ~/.local/share/zinit/zinit.git ]; then
-  revolver update 'Installing zinit...'
-  bash -c "NO_INPUT=1 NO_EDIT=1; $(curl --fail --show-error --silent --location https://raw.githubusercontent.com/zdharma-continuum/zinit/HEAD/scripts/install.sh)"
+# Zinit is installed through its stable release updater.
+if [[ ! -r "$HOME/.local/share/zinit/zinit.git/zinit.zsh" ]]; then
+  print 'To install Zinit, run ~/sw/bin/autoupdate.zsh --zinit to start the cooldown.'
 fi
 
 PACKAGES+=(
