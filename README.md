@@ -130,6 +130,9 @@ You can provide additional zshrc settings by adding them to:
   flags in the prompt.
 - Forgit: You can use `forgit` as an interactive frontend for various git
   commands. E.g. try `git forgit log`.
+- Desktop notifications: The dotfiles ship [zsh-notify](https://github.com/marzocchi/zsh-notify/tree/9c1dac81a48ec85d742ebf236172b4d92aab2f3f)
+  with Ghostty support on macOS. It uses the same `terminal-notifier` package
+  as iTerm2 and Apple Terminal.
 - iTerm2 integration: On macOS, please install iTerm2 shell
   [integration](https://iterm2.com/documentation-shell-integration.html) to use
   nice features such as navigating marks in prompt.
