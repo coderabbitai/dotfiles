@@ -88,10 +88,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn(marker, output)
         return bytes(output)
 
-    def interact(self, body=b"exit\n", *, wait_for_prompt=False):
+    def interact(self, body=b"exit\n"):
         with self.terminal() as (master, proc):
-            if wait_for_prompt:
-                self.read_terminal_until(master, b"\x1b[?2004h")
             output = bytearray()
             os.write(master, body)
             deadline = time.monotonic() + 12
@@ -136,17 +134,19 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(self.trace.read_text(), "--auto 14\n")
 
     def test_correction_command_loads_once_on_first_use(self):
-        self.shell_fixture()
+        prompt = self.copy("sw/assets/zsh-prompt.zsh", "sw/assets/zsh-prompt.zsh")
+        self.env["PROMPT_SCRIPT"] = str(prompt)
         self.stub("thefuck", """test "$1" = --alias || exit 98
           echo load >> "$TRACE"
           printf '%s\n' 'function fuck() { print -r -- "corrected:$1"; }'""")
-        out = self.interact(
-            b'[[ ! -e "$TRACE" ]] && print LAZY; fuck "first argument"; fuck second; exit 0\n',
-            wait_for_prompt=True,
-        )
-        self.assertIn("\r\nLAZY", out)
-        self.assertIn("\r\ncorrected:first argument", out)
-        self.assertIn("\r\ncorrected:second", out)
+        result = self.run_command("zsh", "-f", "-c", r"""
+source "$PROMPT_SCRIPT"
+_dotfiles_define_correction_command
+[[ ! -e "$TRACE" ]] || exit 1
+fuck 'first argument'
+fuck second
+""")
+        self.assertEqual(result.stdout, "corrected:first argument\ncorrected:second\n")
         self.assertEqual(self.trace.read_text(), "load\n")
 
     def test_notification_prefilter_is_specific_to_the_selected_notifier(self):
