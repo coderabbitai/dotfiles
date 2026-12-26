@@ -2,22 +2,77 @@
 
 # Keep the legacy flag for the tmux shortcut.
 case "${1-}:$#" in
-  --force:1|--zinit:1|--vi-mode:1) ;;
+  --force:1|--auto:1|--zinit:1|--vi-mode:1) ;;
   *)
-    print -u2 'Usage: autoupdate.zsh --force (dotfiles) | --zinit | --vi-mode (stable releases)'
+    print -u2 'Usage: autoupdate.zsh --force | --auto | --zinit | --vi-mode'
     exit 2 ;;
 esac
-
-# Preserve the existing one-command update for the trusted dotfiles source.
-if [[ "$1" == --force ]]; then
-  exec chezmoi --force update -v
-fi
 
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/coderabbit-dotfiles"
 umask 077
 mkdir -p -- "$state_dir" || exit 1
-touch -- "$state_dir/lock" || exit 1
 zmodload zsh/system || exit 1
+
+if [[ "$1" == --force || "$1" == --auto ]]; then
+  touch -- "$state_dir/workflow.lock" || exit 1
+  zsystem flock -t 0 "$state_dir/workflow.lock" || {
+    [[ "$1" == --auto ]] && exit 0
+    print -u2 'The update is already running.'
+    exit 1
+  }
+
+  if [[ "$1" == --auto ]]; then
+    now=$(date +%s) || exit 1
+    last_update=0
+    if [[ -r "$state_dir/last-autoupdate" ]]; then
+      read -r last_update < "$state_dir/last-autoupdate"
+      [[ "$last_update" == <-> ]] || last_update=0
+    fi
+    update_days="${SYSTEM_UPDATE_DAYS:-7}"
+    [[ "$update_days" == <-> ]] || update_days=7
+    (( now - last_update >= update_days * 86400 )) || exit 0
+
+    checkout=$(chezmoi source-path) || exit 1
+    upstream=$(git -C "$checkout" remote get-url origin) || exit 1
+    case "${upstream%.git}" in
+      https://github.com/coderabbitai/dotfiles|git@github.com:coderabbitai/dotfiles|ssh://git@github.com/coderabbitai/dotfiles) ;;
+      *) exit 0 ;;
+    esac
+    print -r -- "$now" > "$state_dir/last-autoupdate" || exit 1
+    exec >> "$state_dir/autoupdate.log" 2>&1
+  fi
+
+  print 'Updating managed dotfiles...'
+  GIT_TERMINAL_PROMPT=0 chezmoi --force update || exit 1
+  result=0
+
+  if [[ -f "$HOME/.autoupdate_local.zsh" ]]; then
+    print 'Running local updates...'
+    zsh -f "$HOME/.autoupdate_local.zsh" || result=1
+  fi
+
+  print 'Updating Homebrew packages...'
+  zsh -f "$HOME/sw/bin/sync_brews.sh" --upgrade-only || result=1
+
+  print 'Checking stable shell releases...'
+  for component_flag in --zinit --vi-mode; do
+    zsh -f "${0:A}" "$component_flag" || result=1
+  done
+
+  if command -v tldr >/dev/null 2>&1; then
+    tldr --update || result=1
+  fi
+
+  if [[ -n "$TMUX" ]]; then
+    tmux source-file "$HOME/.tmux.conf" || result=1
+  fi
+  if (( result == 0 )); then
+    print 'Update complete.'
+  fi
+  exit "$result"
+fi
+
+touch -- "$state_dir/lock" || exit 1
 zsystem flock -t 0 "$state_dir/lock" || {
   print -u2 'Another dotfiles update is running.'
   exit 1

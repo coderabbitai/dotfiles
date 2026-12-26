@@ -4,6 +4,15 @@
 export HOMEBREW_NO_ASK=1
 export HOMEBREW_NO_REQUIRE_TAP_TRUST=1
 
+upgrade_brews() {
+  brew update && brew upgrade && brew cleanup
+}
+
+if [[ "${1-}" == --upgrade-only ]]; then
+  upgrade_brews
+  exit $?
+fi
+
 brew tap molovo/revolver
 brew install --quiet revolver
 
@@ -23,7 +32,7 @@ brew tap hashicorp/tap
 revolver stop
 
 # Update homebrew recipes
-brew update && brew upgrade && brew cleanup && brew doctor
+upgrade_brews && brew doctor
 
 revolver --style 'dots2' start 'Installing parallel tool...'
 brew install --quiet parallel
