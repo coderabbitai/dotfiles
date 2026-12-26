@@ -358,9 +358,6 @@ set-hook -g 'client-detached[0]' 'run "tmux setenv -u tmux_cpu_status_init"'
 set-hook -g 'client-attached[1]' 'display-message "CodeRabbit tmux: Welcome back ${USER}."'
 set-hook -g 'session-created[0]' 'display-message "CodeRabbit tmux: Welcome ${USER}."'
 
-# Use run-shell to run uuidgen command and store result in uuid variable
-run-shell "tmux setenv -g TMUX_UUID $(uuidgen)"
-
 set -g update-environment "DISPLAY SSH_ASKPASS SSH_AUTH_SOCK SSH_AGENT_PID SSH_CONNECTION WINDOWID XAUTHORITY TERMINAL SET_TERMINAL_COLORS ITERM_SESSION_ID TERM_SESSION_ID"
 
 # -- tpm -----------------------------------------------------------------------
@@ -372,21 +369,7 @@ set -g update-environment "DISPLAY SSH_ASKPASS SSH_AUTH_SOCK SSH_AGENT_PID SSH_C
 # 'status-right', you can use it in 'tmux_conf_theme_status_left' and
 # 'tmux_conf_theme_status_right' variables.
 
-# by default, launching tmux will update tpm and all plugins
-#   - true (default)
-#   - false
-tmux_conf_update_plugins_on_launch=true
-
-# by default, reloading the configuration will update tpm and all plugins
-#   - true (default)
-#   - false
-tmux_conf_update_plugins_on_reload=true
-
-# by default, reloading the configuration will uninstall tpm and plugins when no
-# plugins are enabled
-#   - true (default)
-#   - false
-tmux_conf_uninstall_plugins_on_reload=true
+# Load installed plugins on launch and reload. Keep TPM updates manual.
 
 # /!\ the tpm bindings differ slightly from upstream:
 #   - installing plugins: <prefix> + I

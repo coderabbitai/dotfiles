@@ -3,21 +3,11 @@ let &packpath=&runtimepath
 
 " Note: Plugins are listed in ~/.vimrc
 source ~/.vimrc
+if !exists('g:plugs')
+  finish
+endif
 
 lua << EOF
-
--- update remote plugins to make wilder work
-local UpdatePlugs = vim.api.nvim_create_augroup("UpdateRemotePlugs", {})
-vim.api.nvim_create_autocmd({ "VimEnter", "VimLeave" }, {
-  pattern = "*",
-  group = UpdatePlugs,
-  command = "runtime! plugin/rplugin.vim",
-})
-vim.api.nvim_create_autocmd({ "VimEnter", "VimLeave" }, {
-  pattern = "*",
-  group = UpdatePlugs,
-  command = "silent! UpdateRemotePlugins",
-})
 
 require'nvim-web-devicons'.setup {
  color_icons = true;
@@ -25,17 +15,20 @@ require'nvim-web-devicons'.setup {
  strict = true;
 }
 
-require'nvim-treesitter'.setup {
-  ensure_installed = { "go", "rust", "c", "python", "lua", "javascript", "bash", "cpp", "css", "dockerfile", "gomod", "gowork", "graphql", "hcl", "http", "html", "java", "json", "proto", "regex", "rego", "toml", "tsx", "typescript", "vim", "yaml", "make"},
-  sync_install = false,
-  highlight = {
-    enable = true,
-    disable = {"yaml"},
-  },
-  indent = {
-    enable = true,
-  }
-}
+-- Use parsers already installed by Neovim or via :TSInstall.
+local treesitter = vim.api.nvim_create_augroup('DotfilesTreesitter', { clear = true })
+vim.api.nvim_create_autocmd('FileType', {
+  group = treesitter,
+  callback = function(event)
+    if event.match == 'yaml' then
+      return
+    end
+    local lang = vim.treesitter.language.get_lang(event.match)
+    if lang and vim.treesitter.language.add(lang) then
+      vim.treesitter.start(event.buf, lang)
+    end
+  end,
+})
 
 require('telescope').load_extension('fzf')
 

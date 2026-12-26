@@ -20,8 +20,9 @@ endif
 " allow to scroll in the preview and other actions
 set mouse=a
 
-" enable mousemoveevent
-set mousemoveevent
+if exists("+mousemoveevent")
+  set mousemoveevent
+endif
 
 set number
 
@@ -52,25 +53,23 @@ vmap <C-c> "+y
 let mapleader='\\'
 map <Leader> <Plug>(easymotion-prefix)
 
-if exists('$TMUX')
-  let g:last_tmux_uuid=system('tmux show-environment -g TMUX_UUID  2> /dev/null')
-  " autocmd to check of uuid changes and prompt user if they want
-  autocmd FocusGained * let tmux_uuid=system('tmux show-environment -g TMUX_UUID  2> /dev/null') | if g:last_tmux_uuid != tmux_uuid  | let g:last_tmux_uuid=tmux_uuid | let cfm=confirm("Autoupdate detected, reload .vimrc?", "&Yes\n&No", 1) | if cfm == 1 | source $MYVIMRC | endif | endif
-endif
-
 " For Git plugin
 set diffopt+=vertical
 
 let g:fuzzymenu_vim_config = '~/.vimrc_local'
 
-" use vim-plug
-augroup vimplug
-  let data_dir = has('nvim') ? stdpath('data') . '/site' : '~/.vim'
-  if empty(glob(data_dir . '/autoload/plug.vim'))
-    silent execute '!curl -fLo '.data_dir.'/autoload/plug.vim --create-dirs  https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim'
-    autocmd VimEnter * PlugInstall --sync | source $MYVIMRC
+" Bootstrap vim-plug 0.15.0 once. Leave existing installations alone.
+let s:plug_path = (has('nvim') ? stdpath('data') . '/site' : expand('~/.vim')) . '/autoload/plug.vim'
+if !filereadable(s:plug_path)
+  let s:download = s:plug_path . '.tmp.' . getpid()
+  silent call system('curl -fsSL --max-time 30 --create-dirs -o ' . shellescape(s:download) .
+        \ ' https://raw.githubusercontent.com/junegunn/vim-plug/4c4e56b5f7384369927a075804b6a17de7644edd/plug.vim')
+  if v:shell_error || rename(s:download, s:plug_path) != 0
+    call delete(s:download)
+    echohl WarningMsg | echom 'Could not install vim-plug. Starting without plugins.' | echohl None
+    finish
   endif
-augroup end
+endif
 
 call plug#begin('~/.vim/plugged')
 
@@ -111,7 +110,16 @@ Plug 'powerman/vim-plugin-AnsiEsc'
 Plug 'chrisbra/unicode.vim'
 Plug 'mracos/mermaid.vim'
 Plug 'google/vim-jsonnet'
-Plug 'gelguy/wilder.nvim'
+if has('nvim')
+  function! s:UpdateWilder(...) abort
+    let &runtimepath = &runtimepath
+    runtime plugin/rplugin.vim
+    UpdateRemotePlugins
+  endfunction
+  call plug#('gelguy/wilder.nvim', {'do': function('s:UpdateWilder')})
+else
+  Plug 'gelguy/wilder.nvim'
+endif
 Plug 'prisma/vim-prisma'
 
 " colors
@@ -161,6 +169,77 @@ if !has('nvim')
 endif
 
 Plug 'ryanoasis/vim-devicons'
+
+" Pin managed plugins without changing installed checkouts during startup.
+let g:plugs['vim-sensible'].commit = '0ce2d843d6f588bb0c8c7eec6449171615dc56d9'
+let g:plugs['nvim-blame-line'].commit = '3557accc98e57a2b2139cc597d9611dd47e00eb1'
+let g:plugs['coc.nvim'].commit = '24477e09540dc0241cd6ea7ad003691a7bdf863e'
+let g:plugs['vim-airline'].commit = '8dc1bd0a116de527f6bc58c1d04386ba357c624f'
+let g:plugs['vim-fugitive'].commit = '3b753cf8c6a4dcde6edee8827d464ba9b8c4a6f0'
+let g:plugs['copilot.vim'].commit = 'a12fd5672110c8aa7e3c8419e28c96943ca179be'
+let g:plugs['fzf'].commit = '55c122f1a0e1340546c8709682bea5561fe0e8fd'
+let g:plugs['fzf.vim'].commit = '023de3c0e158ff9c2b0992175af10be97c2f2158'
+let g:plugs['vim-rhubarb'].commit = '5496d7c94581c4c9ad7430357449bb57fc59f501'
+let g:plugs['vim-startify'].commit = '4e089dffdad46f3f5593f34362d530e8fe823dcf'
+let g:plugs['fuzzy-menu.vim'].commit = '3d10e47c536571c6e34cb054d9bf01e1d8aee3f2'
+let g:plugs['async.vim'].commit = '2082d13bb195f3203d41a308b89417426a7deca1'
+let g:plugs['gothx.vim'].commit = '8738b2becdeef5135926af494944f7a338a1d18a'
+let g:plugs['gomod.vim'].commit = 'e280cca9196a3eb78043e301580f2bb534d22547'
+let g:plugs['coc-fzf'].commit = '6f19832e9e80ceacb98faac2688364b4f7a5b8e4'
+let g:plugs['vim-floaterm'].commit = '7712701c5d20a0f9c935fbc2a6334083ce89b558'
+let g:plugs['fzf-floaterm'].commit = 'c023f97e49e894ac5649894b7e05505b6df9b055'
+let g:plugs['coc-floaterm'].commit = 'c8bdde18307569bb1469d4a264c5c619db48e985'
+let g:plugs['vim-commentary'].commit = '64a654ef4a20db1727938338310209b6a63f60c9'
+let g:plugs['vim-mergetool'].commit = '0275a85256ad173e3cde586d54f66566c01b607f'
+let g:plugs['Recover.vim'].commit = 'e61319bce3cd1004e5b695933296d8f267dd65a3'
+let g:plugs['indentLine'].commit = 'b96a75985736da969ac38b72a7716a8c57bdde98'
+let g:plugs['vim-mundo'].commit = '2ceda8c65f7b3f9066820729fc02003a09df91f9'
+let g:plugs['open-browser.vim'].commit = '7d4c1d8198e889d513a030b5a83faa07606bac27'
+let g:plugs['coc-zsh'].commit = 'ef6b0caaeec0fea6fe9f64c19ce87e0282f31da9'
+let g:plugs['vim-fuzzy-stash'].commit = '23e86909e9b140e7d7978227ead6920e62020fff'
+let g:plugs['vim-easymotion'].commit = 'b3cfab2a6302b3b39f53d9fd2cd997e1127d7878'
+let g:plugs['vim-plugin-AnsiEsc'].commit = '690f820d20b6e3a79ba20499874eb7333aa4ca5c'
+let g:plugs['unicode.vim'].commit = '762993f8a8070c3126323a076510cf10de2ff3ce'
+let g:plugs['mermaid.vim'].commit = '68a892df25f88acfbacc6710d39c61becfaf6dfa'
+let g:plugs['vim-jsonnet'].commit = '4ebc6619ddce5d032a985b42a9864154c3d20e4a'
+let g:plugs['wilder.nvim'].commit = '679f348dc90d80ff9ba0e7c470c40a4d038dcecf'
+let g:plugs['vim-prisma'].commit = '95c5b25066efb34c75bce78698baa371fe0ee7c2'
+let g:plugs['gruvbox-material'].commit = '11d779b26a9ab2b3db8c22c6ac9fb6e8ed4fea79'
+let g:plugs['everforest'].commit = '85a86eb62409e3ec88713bff3d1b9d7374e112e4'
+let g:plugs['edge'].commit = '7ec78c21bd8f0b2b0b47043bb1e730c561647c72'
+let g:plugs['sonokai'].commit = 'b023c5280b16fe2366f5e779d8d2756b3e5ee9c3'
+let g:plugs['nightfox.nvim'].commit = '4dacd3f0185a2227bdf3b6c0975a8f0bf87cac9a'
+let g:plugs['onedark.vim'].commit = '47bec7a6196a843dad195d2666c3ac84c6e80c78'
+let g:plugs['iceberg.vim'].commit = '23835d5ed696436f716cbfdb56a93a7850fe3b18'
+let g:plugs['oceanic-next'].commit = '09833f72d5ba23de2e8bcae18f479f326f5f677a'
+let g:plugs['tokyonight.nvim'].commit = 'cdc07ac78467a233fd62c493de29a17e0cf2b2b6'
+let g:plugs['nord-vim'].commit = 'f13f5dfbb784deddbc1d8195f34dfd9ec73e2295'
+let g:plugs['tender.vim'].commit = 'b66dc330aff998dff9d44459d84bc1c5f4304fcc'
+let g:plugs['vim-gotham'].commit = '7e7eff411fedada2b6cceb78059ed8a4a26d03ba'
+let g:plugs['everblush.vim'].commit = '7900e45c24b59ad8b0a0e1b1204f260d6909bc56'
+let g:plugs['neovim-gui-shim'].commit = '56f283514591a4b8f5ff4503aa61368cab9df715'
+let g:plugs['octo.nvim'].commit = '8461d99d13cca243f89848bf4d9fadee096f0a48'
+let g:plugs['plenary.nvim'].commit = '74b06c6c75e4eeb3108ec01852001636d85a932b'
+let g:plugs['nui.nvim'].commit = '10fc361835c856ba4233ef5ea135b919bf3dce97'
+let g:plugs['telescope.nvim'].commit = '40aedd8a68c78a656a10a8d62d80c54af59420fb'
+let g:plugs['telescope-fzf-native.nvim'].commit = 'b25b749b9db64d375d782094e2b9dce53ad53a40'
+let g:plugs['telescope-symbols.nvim'].commit = 'a6d0127a53d39b9fc2af75bd169d288166118aec'
+let g:plugs['nvim-notify'].commit = '8701bece920b38ea289b457f902e2ad184131a5d'
+let g:plugs['nvim-treesitter'].commit = '29212d826054bb2948fa9d3a99eca9bf6a050eb2'
+let g:plugs['ultisnips'].commit = '0ca6a21386021e74a91034365809dcca56ed13f0'
+let g:plugs['vim-snippets'].commit = 'ededcf7581962ee616cadab360d5966f3307f11a'
+let g:plugs['nvim-web-devicons'].commit = 'ec309a0eaff6ea967e58c275996155ab5c16938d'
+let g:plugs['bufferline.nvim'].commit = '655133c3b4c3e5e05ec549b9f8cc2894ac6f51b3'
+let g:plugs['dressing.nvim'].commit = '2d7c2db2507fa3c4956142ee607431ddb2828639'
+let g:plugs['gitsigns.nvim'].commit = 'fd780920613e541cbdfac41bf711583ed49f9249'
+let g:plugs['nvim-hlslens'].commit = 'be2d7b2be01860b5445a007ff2bc72b29896db6b'
+let g:plugs['nvim-scrollbar'].commit = '00fe857e7cd97ee5e556de643ee920b003a96b03'
+let g:plugs['tmux-awesome-manager.nvim'].commit = '5862c4849d2bc88eeb5d2d240dd4750bb8df8bed'
+let g:plugs['nvim-early-retirement'].commit = 'd73ddf7b8b776aa917947142873a05f733103757'
+if has_key(g:plugs, 'CodeGPT.nvim') | let g:plugs['CodeGPT.nvim'].commit = 'b17d92cbb71d2e41fc8d95809000fbb771f6fc49' | endif
+if has_key(g:plugs, 'nvim-yarp') | let g:plugs['nvim-yarp'].commit = 'bb5f5e038bfe119d3b777845a76b0b919b35ebc8' | endif
+if has_key(g:plugs, 'vim-hug-neovim-rpc') | let g:plugs['vim-hug-neovim-rpc'].commit = '93ae38792bc197c3bdffa2716ae493c67a5e7957' | endif
+let g:plugs['vim-devicons'].commit = '71f239af28b7214eebb60d4ea5bd040291fb7e33'
 
 " Initialize plugin system
 call plug#end()
@@ -212,6 +291,9 @@ call wilder#set_option('pipeline', [
       \   ),
       \ ])
 
+" Use the language server bundled with the plugin instead of resolving npm on startup.
+let g:copilot_version = v:false
+
 " copilot enable for markdown files
 let g:copilot_filetypes = {
     \ 'markdown': v:true,
@@ -243,7 +325,9 @@ let g:indentLine_fileTypeExclude = ['startify', 'floaterm', 'coc-explorer', 'coc
 autocmd FileType markdown let g:indentLine_enabled=0
 
 " turn on gitblame by default
-autocmd BufEnter * EnableBlameLine
+if has('nvim')
+  autocmd BufEnter * EnableBlameLine
+endif
 
 " install coc extensions
 let g:coc_global_extensions = [
@@ -517,9 +601,8 @@ function! ToggleDiagnostics() abort
   execute 'CocList --height=5 diagnostics --buffer'
 endfunction
 
-augroup coc_nvim
-  " shutdown coc on exit
-  autocmd VimLeavePre * :call coc#rpc#kill() 
+augroup dotfiles_coc_windows
+  autocmd!
   " auto close outline if it's the last window
   autocmd BufEnter * call s:CheckDanglingWindows()
   function! s:CheckDanglingWindows() abort
@@ -548,8 +631,6 @@ function! CocExtClean() abort
   endif
 endfunction
 command! -nargs=0 CocExtClean :call CocExtClean()
-
-autocmd User CocNvimInit call timer_start(250, {-> CocExtClean()})
 
 " it uses the <tab> which copilot uses
 let g:UltiSnipsExpandTrigger="<C-l>"
@@ -701,7 +782,7 @@ function! GetUniqueSessionName()
   let branch = trim(system('git branch --show-current 2>/dev/null'))
   let branch = empty(branch) ? 'no-branch' : '-' . branch
   " get timestamp
-  let timestamp = trim(system('date +-%Y.%m.%d.%H:%M:%S'))
+  let timestamp = strftime('-%Y.%m.%d.%H:%M:%S')
 
 
   return substitute(path . branch . timestamp . '.autosave', '/', '-', 'g')
@@ -709,17 +790,37 @@ endfunction
 
 set sessionoptions=buffers,curdir,folds,help,slash,tabpages,winsize
 
-augroup auto_session
-  autocmd VimLeavePre *             execute 'SSave! ' . GetUniqueSessionName()
-augroup end
-
-" Remove all but recent 20 files by timestamp from a directory pointed to by return value of function g:startify#get_session_path()
-function! CleanupSessionFiles()
-  let path = g:startify#get_session_path()
-  silent call system('cd ' . path . '; ls -tp *.autosave | grep -v "/$" | tail -n +20 | tr "\n" "\0" | xargs -0 rm --')
+function! s:SaveSession() abort
+  let dir = startify#get_session_path()
+  if !isdirectory(dir)
+    call mkdir(dir, 'p', 0700)
+  endif
+  if filewritable(dir) == 2
+    silent call startify#session_save(1, GetUniqueSessionName())
+  endif
 endfunction
 
-execute CleanupSessionFiles()
+augroup dotfiles_auto_session
+  autocmd!
+  autocmd VimLeavePre * call s:SaveSession()
+augroup end
+
+" Keep the 20 newest autosaves. Never run a shell cleanup in the project.
+function! CleanupSessionFiles() abort
+  let dir = startify#get_session_path()
+  if !isdirectory(dir) || filewritable(dir) != 2
+    return
+  endif
+  let files = readdir(dir, 'v:val =~# "[.]autosave$"')
+  call map(files, {_, name -> dir . '/' . name})
+  call filter(files, {_, file -> getftype(file) ==# 'file'})
+  call sort(files, {a, b -> getftime(b) - getftime(a)})
+  for file in files[20:]
+    call delete(file)
+  endfor
+endfunction
+
+call CleanupSessionFiles()
 
 " Load startify on each new tab. Disable this if it causes any issues with
 " other plugins.
@@ -744,8 +845,8 @@ augroup end
 " auto close outline, diagnostics if it's open on session save
 let g:startify_session_before_save = [ 
       \ 'silent! execute "lclose" | execute "cclose"',
-      \ 'silent! call CocAction("hideOutline")', 
-      \ 'silent! MundoHide"' 
+      \ 'if coc#rpc#ready() | silent! call CocAction("hideOutline") | endif',
+      \ 'if exists(":MundoHide") == 2 | execute "MundoHide" | endif'
       \ ]
 
 function! VisualExecWithArgs(cmd, args) range
@@ -1111,8 +1212,8 @@ else
 endif
 
 " mkdir undodir if it doesn't exist
-if !isdirectory(expand($undodir))
-  silent call system('mkdir ' . $undodir)
+if !isdirectory(&undodir)
+  call mkdir(&undodir, 'p', 0700)
 endif
 
 set undofile

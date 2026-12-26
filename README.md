@@ -29,7 +29,7 @@ chezmoi diff
 chezmoi apply -v
 ```
 
-Please close and reopen the terminal to trigger first time install/updates.
+Open a new terminal after setup to load the updated shell configuration. On an existing machine the installer reuses your GitHub authentication and Git identity when present.
 
 Recommend using `GitHub CLI` for authenticating with GitHub. Run
 `gh auth login`. Alternatively, add
@@ -78,13 +78,24 @@ private packages by adding them to: `$HOME/.brew_local`
 
 ## Updates
 
-Interactive shells run the updater in the background at most once every
-seven days when Chezmoi uses the CodeRabbit dotfiles repo. To run it now,
-use the tmux picker or run `~/sw/bin/autoupdate.zsh --force`. Both apply the
-managed dotfiles directly, run Homebrew upgrades, and then check the stable
-releases of Zinit and zsh-vi-mode. The existing Homebrew tap configuration
-applies. The scheduled run skips bulk npm, pip, and editor plugin updates. The automatic run logs to
-`${XDG_STATE_HOME:-$HOME/.local/state}/coderabbit-dotfiles/autoupdate.log`.
+Interactive shells check for updates in the background every seven days by
+default. Set `SYSTEM_UPDATE_DAYS` in `~/.zshrc_local` to change that interval.
+Automatic updates require the CodeRabbit dotfiles origin. The next shell
+can retry a failed run after an hour. The tmux picker’s **Autoupdate Dotfiles
+Environment** and `~/sw/bin/autoupdate.zsh --force` still run immediately.
+
+Both paths apply Chezmoi, run `~/.autoupdate_local.zsh` if present, upgrade
+Homebrew packages, check stable Zinit and zsh-vi-mode releases, refresh tldr
+and reload tmux when available. The updater closes stdin and limits the time
+each step can take using `gtimeout` or `timeout`. Keep local hooks noninteractive.
+The picker shows progress and failures. Detailed output for the latest two
+runs lives in `${XDG_STATE_HOME:-$HOME/.local/state}/coderabbit-dotfiles/`
+as `autoupdate.log` and `autoupdate.log.previous`.
+
+Homebrew trusts the taps listed in the setup script and the specific HashiCorp
+Terraform formula. Bulk npm, pip and editor upgrades stay outside the updater.
+tmux loads installed plugins without updating them. Open shells and editors
+keep their current configuration. New ones pick up the updated files.
 
 Use `~/sw/bin/autoupdate.zsh --zinit` or `~/sw/bin/autoupdate.zsh --vi-mode`
 to update either dependency separately.
@@ -96,7 +107,9 @@ withdraw a bad release. Upstream commit dates do not count toward the wait.
 On a fresh machine, use the Zinit command to start the cooldown before setting
 up the interactive shell. The shell uses Zsh's built-in vi keys until a
 cooled-down zsh-vi-mode release is installed. Other installed Zinit plugins
-and Neovim extensions stay at their current versions. The workstation setup script
+and Neovim extensions stay at their current versions. New managed Vim, Zinit,
+and tmux plugin installs use the revisions recorded in the dotfiles. Existing
+plugin checkouts stay in place through routine updates. The workstation setup script
 `~/sw/bin/sync_brews.sh` remains an explicit way to install other dependencies.
 
 ## zshrc
@@ -166,6 +179,9 @@ by adding them to `$HOME/.vimrc_plugins`.
 Several `colorschemes` are bundled and `gruvbox` is chosen by default. You can
 override `colorscheme` by providing `let colorscheme = <colorscheme>` in your
 `.vimrc_local` file.
+
+Neovim highlights with installed Treesitter parsers. Install additional
+languages explicitly with `:TSInstall`.
 
 See `.vimrc` file for available `colorschemes`. Also see
 `~/.config/nvim/init.vim` for Neovim specific settings.
