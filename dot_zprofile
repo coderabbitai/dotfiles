@@ -1,19 +1,26 @@
 # check if $HOME/homebrew exists, if it does then export environment
-if [ -d "$HOME/homebrew" ]; then
-	eval "$($HOME/homebrew/bin/brew shellenv)"
+if [ -x "$HOME/homebrew/bin/brew" ]; then
+	eval "$("$HOME/homebrew/bin/brew" shellenv)"
 else
   if [[ $OSTYPE == 'darwin'* ]]; then
-    test -d /opt/homebrew && eval "$(/opt/homebrew/bin/brew shellenv)"
-    test -f /usr/local/bin/brew && eval "$(/usr/local/bin/brew shellenv)"
+    test -x /opt/homebrew/bin/brew && eval "$(/opt/homebrew/bin/brew shellenv)"
+    test -x /usr/local/bin/brew && eval "$(/usr/local/bin/brew shellenv)"
   else
-    test -d /home/linuxbrew/.linuxbrew && eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+    test -x /home/linuxbrew/.linuxbrew/bin/brew && eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
   fi
 fi
 
-# add python symlinks
-export PATH=$HOME/sw/bin:$HOME/go/bin:$HOME/.cargo/bin:$(brew --prefix)/opt/python/libexec/bin:$HOME/.local/bin:$PATH:$HOME/.docker/bin:$HOME/.orbstack/bin
-export JDK_HOME=$HOMEBREW_PREFIX/opt/openjdk@17
-export JAVA_HOME=$HOMEBREW_PREFIX/opt/openjdk@17
+# Keep login paths unique when a nested shell reads this file again.
+typeset -U path
+path=(
+  "$HOME/sw/bin" "$HOME/go/bin" "$HOME/.cargo/bin"
+  ${HOMEBREW_PREFIX:+"$HOMEBREW_PREFIX/opt/python/libexec/bin"}
+  "$HOME/.local/bin" "${path[@]}" "$HOME/.docker/bin" "$HOME/.orbstack/bin"
+)
+if [[ -n "$HOMEBREW_PREFIX" ]]; then
+  export JDK_HOME="$HOMEBREW_PREFIX/opt/openjdk@17"
+  export JAVA_HOME="$JDK_HOME"
+fi
 
 # export a variable marking zprofile as sourced
 export ZPROFILE_SOURCED=1

@@ -78,13 +78,24 @@ private packages by adding them to: `$HOME/.brew_local`
 
 ## Updates
 
-Interactive shells run the updater in the background at most once every
-seven days when Chezmoi uses the CodeRabbit dotfiles repo. To run it now,
-use the tmux picker or run `~/sw/bin/autoupdate.zsh --force`. Both apply the
-managed dotfiles directly, run Homebrew upgrades, and then check the stable
-releases of Zinit and zsh-vi-mode. Homebrew trusts the taps listed in the setup script and the specific HashiCorp
-Terraform formula. The scheduled run skips bulk npm, pip, and editor plugin updates. The automatic run logs to
-`${XDG_STATE_HOME:-$HOME/.local/state}/coderabbit-dotfiles/autoupdate.log`.
+Interactive shells check for updates in the background every seven days by
+default. Set `SYSTEM_UPDATE_DAYS` in `~/.zshrc_local` to change that interval.
+Automatic updates require the CodeRabbit dotfiles origin. The next shell
+can retry a failed run after an hour. The tmux picker’s **Autoupdate Dotfiles
+Environment** and `~/sw/bin/autoupdate.zsh --force` still run immediately.
+
+Both paths apply Chezmoi, run `~/.autoupdate_local.zsh` if present, upgrade
+Homebrew packages, check stable Zinit and zsh-vi-mode releases, refresh tldr
+and reload tmux when available. The updater closes stdin and limits the time
+each step can take using `gtimeout` or `timeout`. Keep local hooks noninteractive.
+The picker shows progress and failures. Detailed output for the latest two
+runs lives in `${XDG_STATE_HOME:-$HOME/.local/state}/coderabbit-dotfiles/`
+as `autoupdate.log` and `autoupdate.log.previous`.
+
+Homebrew trusts the taps listed in the setup script and the specific HashiCorp
+Terraform formula. Bulk npm, pip and editor upgrades stay outside the updater.
+tmux loads installed plugins without updating them. Open shells and editors
+keep their current configuration. New ones pick up the updated files.
 
 Use `~/sw/bin/autoupdate.zsh --zinit` or `~/sw/bin/autoupdate.zsh --vi-mode`
 to update either dependency separately.

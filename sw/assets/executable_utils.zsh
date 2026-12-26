@@ -103,7 +103,9 @@ if [ -z "$ZINIT_TURBO" ]; then
   ZINIT_TURBO=true
 fi
 
-source $HOME/.local/share/zinit/zinit.git/zinit.zsh
+# The updater and picker must also work before the first stable Zinit install.
+[[ -r "$HOME/.local/share/zinit/zinit.git/zinit.zsh" ]] || return 0
+source "$HOME/.local/share/zinit/zinit.git/zinit.zsh" || return 1
 
 zinit light marzocchi/zsh-notify
 zstyle ':notify:*' check-focus no
