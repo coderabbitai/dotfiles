@@ -107,8 +107,8 @@ fi
 [[ -r "$HOME/.local/share/zinit/zinit.git/zinit.zsh" ]] || return 0
 source "$HOME/.local/share/zinit/zinit.git/zinit.zsh" || return 1
 
-zinit ice ver"9c1dac81a48ec85d742ebf236172b4d92aab2f3f"
-zinit light marzocchi/zsh-notify
+# Use the shared copy so Ghostty support ships with Chezmoi.
+source "$HOME/sw/assets/zsh-notify/notify.plugin.zsh"
 zstyle ':notify:*' check-focus no
 zstyle ':notify:*' error-icon "$HOME/sw/assets/lose.png"
 zstyle ':notify:*' error-title "wow such #fail"
