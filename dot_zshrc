@@ -124,11 +124,9 @@ if (( $+commands[thefuck] )); then
 fi
 
 if [[ $OSTYPE == 'darwin'* ]]; then
-  for _sdk_file in path completion; do
-    _sdk_path="$HOMEBREW_PREFIX/share/google-cloud-sdk/$_sdk_file.zsh.inc"
-    [[ -r "$_sdk_path" ]] && source "$_sdk_path"
-  done
-  unset _sdk_file _sdk_path
+  _sdk_path="$HOMEBREW_PREFIX/share/google-cloud-sdk/path.zsh.inc"
+  [[ -r "$_sdk_path" ]] && source "$_sdk_path"
+  unset _sdk_path
 fi
 
 PS1='%~ %# '
@@ -254,83 +252,46 @@ function configure_yazpt {
 }
 
 if (( $+functions[zinit] )); then
-zinit ice ver"8635728114b040ea285d12f335c1ba7271c1fb28" wait'!0' atload'source "$yazpt_default_preset_file"; \
-  configure_yazpt;yazpt_precmd' nocd lucid
-zinit light jakshin/yazpt
+  zinit ice ver"8635728114b040ea285d12f335c1ba7271c1fb28" wait'!0' as'null' nocd lucid \
+    atload'_dotfiles_load_yazpt "${ZINIT[PLUGINS_DIR]}/jakshin---yazpt/yazpt.zsh-theme" &&
+      configure_yazpt && yazpt_precmd'
+  zinit light jakshin/yazpt
 
-# install git-extras via zinit instead of brew
-zinit lucid wait'0a' for \
-ver"02915d1d2a71e245db12dfcc5035c1477bfa3b62" as"program" pick"$ZPFX/bin/git-*" src"etc/git-extras-completion.zsh" make"PREFIX=$ZPFX" tj/git-extras
-
-
-# install direnv via zinit instead of brew
-zinit ver"v2.38.2" from"gh-r" as"program" mv"direnv* -> direnv" \
-    atclone'./direnv hook zsh > zhook.zsh' atpull'%atclone' \
-    pick"direnv" src="zhook.zsh" for \
-        direnv/direnv
-
-# zinit light zdharma-continuum/zui
-# zinit light zdharma-continuum/zbrowse # use '^B' to open zbrowse
-# zinit wait lucid for zdharma-continuum/zinit-console
-
-load_omz_snippet key-bindings.zsh
-
-zinit ice ver"5f3d129864ee4505043d88c3486224f1d75b692e"
-zinit light MichaelAquilina/zsh-you-should-use
-
-# install brew's completions except for git
-zinit id-as='brew-completions' wait as='completion' lucid \
-  atclone='print Installing Brew completions...; \
-    rm -rf $ZPFX/brew_comps_others 2>/dev/null; \
-    mkdir -p $ZPFX/brew_comps_others; \
-    rm -rf $ZPFX/brew_comps_zsh 2>/dev/null; \
-    mkdir -p $ZPFX/brew_comps_zsh; \
-    command cp -f $(brew --prefix)/share/zsh/site-functions/^_* $ZPFX/brew_comps_others; \
-    command cp -f $(brew --prefix)/share/zsh/site-functions/_* $ZPFX/brew_comps_zsh; \
-    command rm $ZPFX/brew_comps_zsh/_git; \
-    zinit creinstall -q $ZPFX/brew_comps_zsh; \
-    zinit cclear; \
-    enable-fzf-tab' \
-  atload='fpath=( ${(u)fpath[@]:#$(brew --prefix)/share/zsh/site-functions/*} ); \
-      fpath+=( $ZPFX/brew_comps_others )' \
-  atpull='%atclone' nocompile run-atpull ver"729a2408fb129bcda7e8a21ae7bf349fe295b634" for \
-          zdharma-continuum/null
-
-zinit id-as='system-completions' wait as='completion' lucid \
-  atclone='print Installing system completions...; \
-    mkdir -p $ZPFX/zsh_comps; \
-    command cp -f $(brew --prefix)/share/zsh/functions/^_* $ZPFX/zsh_comps; \
-    zinit creinstall -q $(brew --prefix)/share/zsh/functions; \
-    zinit cclear; \
-    enable-fzf-tab' \
-  atload='fpath=( ${(u)fpath[@]:#$(brew --prefix)/share/zsh/functions/*} ); \
-    fpath+=( $ZPFX/zsh_comps )' \
-  atpull="%atclone" nocompile run-atpull ver"729a2408fb129bcda7e8a21ae7bf349fe295b634" for \
-       zdharma-continuum/null
-
-zinit id-as='fn-completions' wait as='completion' lucid \
-  atclone='print Installing FN completions...; \
-    zinit creinstall -q $HOME/.completions; \
-    zinit cclear; \
-    enable-fzf-tab' \
-  atload='fpath=( ${(u)fpath[@]:#$HOME/.completions/*} )' \
-  atpull="%atclone" nocompile run-atpull ver"729a2408fb129bcda7e8a21ae7bf349fe295b634" for \
-       zdharma-continuum/null
+  # install git-extras via zinit instead of brew
+  zinit lucid wait'0a' for \
+  ver"02915d1d2a71e245db12dfcc5035c1477bfa3b62" as"program" pick"$ZPFX/bin/git-*" src"etc/git-extras-completion.zsh" make"PREFIX=$ZPFX" tj/git-extras
 
 
-zinit ice wait as'completion' lucid
-if [[ -r "${ZINIT[SNIPPETS_DIR]}/https--github.com--sainnhe--zsh-completions--blob--master--src--custom/_fzf/_fzf" ]]; then
-  zinit snippet https://github.com/sainnhe/zsh-completions/blob/master/src/custom/_fzf
-else
-  zinit snippet https://raw.githubusercontent.com/sainnhe/zsh-completions/da16b42dbf69dea02e8cdc5d76018b2b4938d9b3/src/custom/_fzf
+  # install direnv via zinit instead of brew
+  zinit ver"v2.38.2" from"gh-r" as"program" mv"direnv* -> direnv" \
+      atclone'./direnv hook zsh > zhook.zsh' atpull'%atclone' \
+      pick"direnv" src="zhook.zsh" for \
+          direnv/direnv
+
+  load_omz_snippet key-bindings.zsh
+
+  zinit ice ver"5f3d129864ee4505043d88c3486224f1d75b692e"
+  zinit light MichaelAquilina/zsh-you-should-use
+
+  # Use the actual completion directories. Zinit still owns the pinned plugin
+  # checkout and any completions the user installs with it.
+  _dotfiles_zsh_completions="${ZINIT[PLUGINS_DIR]}/zsh-users---zsh-completions/src"
+  if [[ ! -d "$_dotfiles_zsh_completions" ]]; then
+    zinit ice ver"b5e8e0a22deb05a807bb8655aef809a29f3cffed" wait as'null' nocompile lucid \
+      atload'_dotfiles_refresh_completions'
+    zinit light zsh-users/zsh-completions
+  fi
+
+  # Keep the pinned fzf completion installed for shells without fzf's bundled
+  # completion functions. Fresh installs can register it at the next prompt.
+  zinit ice wait as'completion' lucid
+  if [[ -r "${ZINIT[SNIPPETS_DIR]}/https--github.com--sainnhe--zsh-completions--blob--master--src--custom/_fzf/_fzf" ]]; then
+    zinit snippet https://github.com/sainnhe/zsh-completions/blob/master/src/custom/_fzf
+  else
+    zinit snippet https://raw.githubusercontent.com/sainnhe/zsh-completions/da16b42dbf69dea02e8cdc5d76018b2b4938d9b3/src/custom/_fzf
+  fi
 fi
 
-#zinit ice wait'0' lucid
-#zinit light sainnhe/zsh-completions
-
-zinit ice ver"b5e8e0a22deb05a807bb8655aef809a29f3cffed" wait blockf atpull'zinit creinstall -q .' lucid
-zinit light zsh-users/zsh-completions
-fi
 
 zvm_config() {
   # always identify as xterm-256color to zsh-vi-mode plugin
@@ -349,24 +310,77 @@ function load_fzf_bindings() {
   fi
 }
 
+function _dotfiles_prune_retired_brew_completions() {
+  local cache=${ZINIT[COMPLETIONS_DIR]-}
+  [[ -n "$HOMEBREW_PREFIX" && -n "$cache" && -O "$cache" &&
+     "${cache:A}" == "${ZINIT[HOME_DIR]:A}/completions" ]] || return 0
+
+  # Broken earlier entries can shadow a live function later in fpath.
+  # The old configuration linked Homebrew Zsh's entire versioned directory here.
+  local -a dangling=("$cache"/_*(N-@)) target retired=()
+  (( ${#dangling} )) || return 0
+  zmodload zsh/stat || return
+  local link
+  for link in "${dangling[@]}"; do
+    zstat -A target +link -- "$link" 2>/dev/null || continue
+    [[ "$target[1]" == "$HOMEBREW_PREFIX"/Cellar/zsh/*/share/zsh/functions/"${link:t}" ]] &&
+      retired+=("$link")
+  done
+  if (( ${#retired} )); then
+    command rm -f -- "${retired[@]}"
+  fi
+}
+
+function _dotfiles_add_completion_paths() {
+  typeset -gU fpath
+  local -a local_completions=()
+  [[ -d "$HOME/.completions" ]] && local_completions+=("$HOME/.completions")
+  [[ -n "$HOMEBREW_PREFIX" && -d "$HOMEBREW_PREFIX/share/zsh/site-functions" ]] &&
+    local_completions+=("$HOMEBREW_PREFIX/share/zsh/site-functions")
+  [[ -d ${_dotfiles_zsh_completions:-} ]] && local_completions+=("$_dotfiles_zsh_completions")
+  fpath=("${local_completions[@]}" "${fpath[@]}")
+}
+
+function _dotfiles_init_completions() {
+  autoload -Uz compinit
+  if (( $+functions[zinit] )); then
+    # Exclude insecure completion paths without prompting, even on a warm cache.
+    : ${ZINIT[COMPINIT_OPTS]:=-i}
+    zicompinit
+    zicdreplay
+  else
+    compinit -i
+  fi
+  # The SDK completion script starts compinit itself if compdef is missing.
+  local sdk_completion="$HOMEBREW_PREFIX/share/google-cloud-sdk/completion.zsh.inc"
+  if [[ $OSTYPE == darwin* && -r "$sdk_completion" ]] && (( $+functions[compdef] )); then
+    source "$sdk_completion"
+  fi
+}
+
+function _dotfiles_refresh_completions() {
+  [[ -d ${_dotfiles_zsh_completions:-} ]] || return 0
+  (( ! ${fpath[(Ie)$_dotfiles_zsh_completions]} )) || return 0
+  _dotfiles_add_completion_paths
+  _dotfiles_init_completions
+  if (( $+functions[_yazpt_preset_completion] )); then
+    compdef _yazpt_preset_completion yazpt_load_preset yazpt_make_preset
+  fi
+  if (( $+functions[enable-fzf-tab] )); then
+    enable-fzf-tab
+  fi
+}
+
 # See - https://github.com/jeffreytse/zsh-vi-mode#execute-extra-commands
 zvm_after_init() {
-  if (( ! $+functions[zinit] )); then
-    autoload -Uz compinit
-    compinit -i
-    load_fzf_bindings
-    return 0
-  fi
-  # Exclude insecure completion paths without waiting for confirmation.
-  : ${ZINIT[COMPINIT_OPTS]:=-i}
-  zicompinit
-
+  (( $+functions[zinit] )) && _dotfiles_prune_retired_brew_completions
+  _dotfiles_add_completion_paths
+  _dotfiles_init_completions
   load_fzf_bindings
+  (( $+functions[zinit] )) || return 0
 
   # zoxide
   zinit wait lucid atinit'eval "$(zoxide init zsh --cmd cd)"' nocd for /dev/null
-
-  zicdreplay
 
   # fzf-tab needs to be loaded after compinit, but before fast-syntax-highlighting
   zinit ice ver"24105b15714bfec37989ed5c5b6e60f572253019"
@@ -508,6 +522,9 @@ fi
 _dotfiles_prompt_layout=$PROMPT_LAYOUT
 # source .zshrc_local if it exists
 if [ -f ~/.zshrc_local ]; then
+  if (( ! $+functions[compdef] && $+functions[zicompdef] )); then
+    functions[compdef]='zicompdef "$@"'
+  fi
   source ~/.zshrc_local
 fi
 

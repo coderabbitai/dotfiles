@@ -145,6 +145,9 @@ You can provide additional zshrc settings by adding them to:
 
 - Fuzzy menus: Fuzzy menus are available for command completion (press `TAB`)
   menus and command history (press `^r`).
+- Completion files are read in place from `~/.completions`, Homebrew when
+  present, and Zinit's pinned plugins. The default completion setup ignores
+  insecure paths without prompting.
 - Vi mode: Press `ESC` to enter Vi `NORMAL` mode. Cool tip - while in normal
   mode, press `vv` to switch to visual mode (it will open `nvim` editor) and in
   that mode you can use GitHub Copilot to build sophisticated commands using AI!
@@ -162,6 +165,8 @@ You can provide additional zshrc settings by adding them to:
   nice features such as navigating marks in prompt.
 
 ## tmux
+
+Use tmux 3.2 or newer for popup menus and fuzzy pickers.
 
 ![tmux Menu](./sw/assets/tmux-menu.png)
 ![tmux Fuzzy Menu](./sw/assets/tmux-fzf.png)

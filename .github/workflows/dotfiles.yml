@@ -23,10 +23,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y zsh vim neovim shellcheck
+          sudo apt-get install -y zsh vim neovim shellcheck tmux
       - name: Install test dependencies on macOS
         if: runner.os == 'macOS'
-        run: brew install zsh neovim shellcheck coreutils
+        run: brew install zsh neovim shellcheck coreutils tmux
       - name: Check script syntax
         run: |
           zsh -fn dot_zshrc

@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
 import subprocess
@@ -148,6 +149,143 @@ fuck second
 """)
         self.assertEqual(result.stdout, "corrected:first argument\ncorrected:second\n")
         self.assertEqual(self.trace.read_text(), "load\n")
+
+    def test_yazpt_leaves_completion_initialization_to_the_shell(self):
+        helper = self.copy("sw/assets/zsh-prompt.zsh", "sw/assets/zsh-prompt.zsh")
+        theme = self.home / "fixture theme.zsh"
+        theme.write_text(
+            'autoload -Uz compinit\ncompinit -u\n'
+            'compdef _yazpt_preset_completion yazpt_load_preset\nreturn 17\n'
+        )
+        self.env.update(PROMPT_HELPER=str(helper), PROMPT_THEME=str(theme))
+        result = self.run_command("zsh", "-f", "-c", r"""
+source "$PROMPT_HELPER"
+function compinit() { print -r -- "initializing $*"; }
+function compdef() { print -r -- "registered $*"; }
+_dotfiles_load_yazpt "$PROMPT_THEME"
+[[ $? == 17 ]] || exit 1
+compinit -i
+""")
+        self.assertEqual(result.stdout, "registered _yazpt_preset_completion yazpt_load_preset\ninitializing -i\n")
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires the macOS SDK hook")
+    def test_gcloud_completion_loads_after_compdef(self):
+        self.shell_fixture()
+        self.env["HOMEBREW_PREFIX"] = str(self.home)
+        sdk = self.home / "share/google-cloud-sdk"
+        sdk.mkdir(parents=True)
+        (sdk / "path.zsh.inc").write_text("SDK_PATH_LOADED=true\n")
+        (sdk / "completion.zsh.inc").write_text(
+            '[[ $SDK_PATH_LOADED == true ]] && (( $+functions[compdef] )) || return 1\n'
+            'compdef _fixture_gcloud gcloud\n'
+        )
+        with self.terminal() as (master, proc):
+            self.read_terminal_until(master, b"\x1b[?2004h")
+            os.write(master, b'print -r -- "${_comps[gcloud]}"; exit 0\n')
+            self.read_terminal_until(master, b"\r\n_fixture_gcloud")
+            self.assertEqual(proc.wait(timeout=3), 0)
+
+    def test_retired_brew_completion_cannot_shadow_system_functions(self):
+        self.shell_fixture()
+        self.env["HOMEBREW_PREFIX"] = str(self.home)
+        zinit_home = self.home / ".local/share/zinit"
+        completions = zinit_home / "completions"
+        completions.mkdir(parents=True)
+        (zinit_home / "zinit.git").mkdir()
+        (zinit_home / "zinit.git/zinit.zsh").write_text(r"""
+typeset -gA ZINIT=(
+    HOME_DIR "$HOME/.local/share/zinit"
+    COMPLETIONS_DIR "$HOME/.local/share/zinit/completions"
+    PLUGINS_DIR "$HOME/.local/share/zinit/plugins"
+)
+fpath=("$ZINIT[COMPLETIONS_DIR]" "$fpath[@]")
+function zinit() { :; }
+function zicompinit() { (( ++fixture_compinits )); autoload -Uz compinit; compinit -i; }
+function zicdreplay() { :; }
+""")
+        (zinit_home / "plugins/zsh-users---zsh-completions/src").mkdir(parents=True)
+        late = self.home / "late-completions"
+        late.mkdir()
+        (late / "_late").write_text("#compdef late\n")
+        retired = self.home / "Cellar/zsh/5.9.2/share/zsh/functions"
+        (completions / "_setup").symlink_to(retired / "_setup")
+        (completions / "_external").symlink_to(self.home / "external/_external")
+        installed = self.home / "Cellar/zsh/current/share/zsh/functions"
+        installed.mkdir(parents=True)
+        (installed / "_fixture").write_text("#compdef fixture\n")
+        (completions / "_fixture").symlink_to(installed / "_fixture")
+        with self.terminal() as (master, proc):
+            self.read_terminal_until(master, b"\x1b[?2004h")
+            os.write(
+                master,
+                b'print -r -- "core=${+functions[_setup]} custom=${_comps[fixture]}"; '
+                b'function _yazpt_preset_completion() { :; }; '
+                b'compdef _yazpt_preset_completion yazpt_load_preset; '
+                b'_dotfiles_refresh_completions; '
+                b'[[ "$fixture_compinits:${_comps[yazpt_load_preset]}" == 1:_yazpt_preset_completion ]] || exit 91; '
+                b'_dotfiles_zsh_completions="$HOME/late-completions"; _dotfiles_refresh_completions; '
+                b'print -r -- "$fixture_compinits:${_comps[yazpt_load_preset]}:${_comps[late]}"; exit 0\n',
+            )
+            output = self.read_terminal_until(master, b"\r\n2:_yazpt_preset_completion:_late")
+            self.assertIn(b"\r\ncore=1 custom=_fixture", output)
+            self.assertEqual(proc.wait(timeout=3), 0)
+        self.assertFalse((completions / "_setup").is_symlink())
+        self.assertTrue((completions / "_fixture").is_symlink())
+        self.assertTrue((completions / "_external").is_symlink())
+
+    @unittest.skipUnless(shutil.which("tmux"), "requires tmux")
+    def test_tmux_loads_vi_bindings_and_theme_with_custom_styles(self):
+        config = self.copy("dot_tmux.conf", ".tmux.conf")
+        self.copy("dot_tmux.conf.settings", ".tmux.conf.settings")
+        (self.bin / "tmux").symlink_to(shutil.which("tmux"))
+        plugin = self.home / ".tmux/plugins/tpm/tpm"
+        plugin.parent.mkdir(parents=True)
+        plugin.write_text("#!/bin/sh\nexit 0\n")
+        plugin.chmod(0o755)
+        self.env["TMUX_TMPDIR"] = self.env["TMPDIR"]
+        self.env["SHELL"] = "/bin/sh"
+        version = self.run_command("tmux", "-V").stdout
+        release = re.search(r"(\d+)\.(\d+)", version)
+        if release and tuple(map(int, release.groups())) < (2, 4):
+            self.skipTest("modern copy-mode-vi table requires tmux 2.4")
+        (self.home / ".tmux.conf_local").write_text(
+            'tmux_conf_theme_window_status_bell_fg="#ff5500"\n'
+            'tmux_conf_theme_window_status_bell_attr="blink,bold"\n'
+        )
+        try:
+            self.run_command("tmux", "-f", str(config), "new-session", "-d", "/bin/sleep", "20")
+            copy_keys = self.run_command("tmux", "list-keys", "-T", "copy-mode-vi").stdout
+            self.assertRegex(copy_keys, r"\bv\s+send-keys -X begin-selection")
+            self.assertRegex(copy_keys, r"\bC-v\s+send-keys -X rectangle-toggle")
+            prefix = self.run_command("tmux", "list-keys", "-T", "prefix").stdout
+            self.assertRegex(prefix, r"\bC-c\s+command-prompt -p new-session")
+            style = self.run_command("tmux", "show-options", "-gv", "window-status-format").stdout
+            self.assertIn("#{?window_bell_flag,#[fg=#ff5500],}", style)
+            self.assertIn("#{?window_bell_flag,#[blink],}", style)
+            self.assertIn("#{?window_bell_flag,#[bold],}", style)
+            self.assertIn("#{?window_activity_flag,#[none],}", style)
+        finally:
+            self.run_command("tmux", "kill-server", check=False)
+
+    def test_tmux_reload_reports_unrecoverable_binding_failure(self):
+        config = ROOT / "dot_tmux.conf"
+        self.stub("tmux", """case "$1" in
+          -V) echo 'tmux 3.8' ;;
+          display) echo active ;;
+          list-keys) echo 'bind-key -T prefix C-c new-session' ;;
+          source-file) echo 'fixture binding load failed' >&2; exit 7 ;;
+          run) case "$*" in *__apply_plugins*) echo 'plugins' >> "$TRACE" ;; esac ;;
+        esac""")
+        script = subprocess.run(
+            ["cut", "-c3-", str(config)], capture_output=True, text=True, check=True,
+        ).stdout
+        result = subprocess.run(
+            ["sh", "-s", "_apply_configuration"], input=script, cwd=self.home,
+            env=self.env, capture_output=True, text=True, timeout=12,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("fixture binding load failed", result.stderr)
+        self.assertEqual(self.trace.read_text(), "plugins\n")
 
     def test_notification_prefilter_is_specific_to_the_selected_notifier(self):
         assets = "sw/assets/zsh-notify"

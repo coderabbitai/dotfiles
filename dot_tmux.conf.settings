@@ -352,8 +352,8 @@ bind C-w choose-session
 set -g pane-border-status top
 set -g pane-border-format "#{pane_index} #{?pane_title, | #{pane_title},}"
 
-set-hook -g 'client-attached[0]' 'run "tmux setenv -u tmux_cpu_status_init"'
-set-hook -g 'client-detached[0]' 'run "tmux setenv -u tmux_cpu_status_init"'
+set-hook -g 'client-attached[0]' 'set-environment -u tmux_cpu_status_init'
+set-hook -g 'client-detached[0]' 'set-environment -u tmux_cpu_status_init'
 
 set-hook -g 'client-attached[1]' 'display-message "CodeRabbit tmux: Welcome back ${USER}."'
 set-hook -g 'session-created[0]' 'display-message "CodeRabbit tmux: Welcome ${USER}."'
