@@ -89,20 +89,33 @@ source ~/sw/assets/utils.zsh
 source "$HOME/sw/assets/zsh-prompt.zsh"
 zmodload zsh/datetime
 
-# Refresh attachment variables without replacing the pane or replaying input.
+# Older servers without the marker keep refreshing on every command.
+if [[ -n "$TMUX" ]]; then
+  _dotfiles_tmux_env_stamp="${${TMUX%,*}%,*}.coderabbit-env"
+fi
+
+function _dotfiles_refresh_tmux_environment() {
+  local entry environment generation
+  local stamp=$_dotfiles_tmux_env_stamp
+  if [[ -f "$stamp" && -O "$stamp" && ! -L "$stamp" ]] && read -r generation < "$stamp"; then
+    [[ -n "$generation" && "$generation" == "$_dotfiles_tmux_env_generation" ]] && return 0
+  fi
+  environment=$(tmux show-environment 2>/dev/null) || return 0
+  _dotfiles_tmux_env_generation=$generation
+  for entry in "${(@f)environment}"; do
+    case "$entry" in
+      (DISPLAY|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY|TERMINAL|SET_TERMINAL_COLORS|ITERM_SESSION_ID|TERM_SESSION_ID)=*)
+        export "$entry" ;;
+      -(DISPLAY|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY|TERMINAL|SET_TERMINAL_COLORS|ITERM_SESSION_ID|TERM_SESSION_ID))
+        unset "${entry#-}" ;;
+    esac
+  done
+}
+
 function preexec() {
   typeset -g +x LAST_COMMAND="$2"
-  if [[ -n "$TMUX" ]]; then
-    local entry
-    for entry in "${(@f)$(tmux show-environment 2>/dev/null)}"; do
-      case "$entry" in
-        (DISPLAY|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY|TERMINAL|SET_TERMINAL_COLORS|ITERM_SESSION_ID|TERM_SESSION_ID)=*)
-          export "$entry" ;;
-        -(DISPLAY|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY|TERMINAL|SET_TERMINAL_COLORS|ITERM_SESSION_ID|TERM_SESSION_ID))
-          unset "${entry#-}" ;;
-      esac
-    done
-  fi
+  [[ -n "$TMUX" ]] && _dotfiles_refresh_tmux_environment
+  return 0
 }
 
 function zshexit() {
@@ -285,11 +298,7 @@ if (( $+functions[zinit] )); then
   # Keep the pinned fzf completion installed for shells without fzf's bundled
   # completion functions. Fresh installs can register it at the next prompt.
   zinit ice wait as'completion' lucid
-  if [[ -r "${ZINIT[SNIPPETS_DIR]}/https--github.com--sainnhe--zsh-completions--blob--master--src--custom/_fzf/_fzf" ]]; then
-    zinit snippet https://github.com/sainnhe/zsh-completions/blob/master/src/custom/_fzf
-  else
-    zinit snippet https://raw.githubusercontent.com/sainnhe/zsh-completions/da16b42dbf69dea02e8cdc5d76018b2b4938d9b3/src/custom/_fzf
-  fi
+  zinit snippet https://raw.githubusercontent.com/sainnhe/zsh-completions/da16b42dbf69dea02e8cdc5d76018b2b4938d9b3/src/custom/_fzf
 fi
 
 

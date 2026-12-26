@@ -58,16 +58,23 @@ set diffopt+=vertical
 
 let g:fuzzymenu_vim_config = '~/.vimrc_local'
 
-" Bootstrap vim-plug 0.15.0 once. Leave existing installations alone.
+" Only explicit workstation setup may bootstrap vim-plug.
 let s:plug_path = (has('nvim') ? stdpath('data') . '/site' : expand('~/.vim')) . '/autoload/plug.vim'
 if !filereadable(s:plug_path)
+  if !get(g:, 'dotfiles_provision_editor', 0)
+    echohl WarningMsg | echom 'Starting without plugins. Run ~/sw/assets/workstation/setup-editor.sh to install them.' | echohl None
+    if filereadable(expand('~/.vimrc_local'))
+      source ~/.vimrc_local
+    endif
+    finish
+  endif
   let s:download = s:plug_path . '.tmp.' . getpid()
   silent call system('curl -fsSL --max-time 30 --create-dirs -o ' . shellescape(s:download) .
         \ ' https://raw.githubusercontent.com/junegunn/vim-plug/4c4e56b5f7384369927a075804b6a17de7644edd/plug.vim')
   if v:shell_error || rename(s:download, s:plug_path) != 0
     call delete(s:download)
-    echohl WarningMsg | echom 'Could not install vim-plug. Starting without plugins.' | echohl None
-    finish
+    echohl ErrorMsg | echom 'Could not install vim-plug.' | echohl None
+    cquit
   endif
 endif
 
@@ -79,7 +86,6 @@ if filereadable(expand('~/.vimrc_plugins'))
 endif
 
 Plug 'tpope/vim-sensible'
-Plug 'tveskag/nvim-blame-line'
 Plug 'neoclide/coc.nvim', {'branch': 'release'}
 
 Plug 'vim-airline/vim-airline'
@@ -154,7 +160,8 @@ Plug 'akinsho/bufferline.nvim', has('nvim') ? {} : { 'on': [] }
 Plug 'stevearc/dressing.nvim', has('nvim') ? {} : { 'on': [] }
 Plug 'lewis6991/gitsigns.nvim', has('nvim') ? {} : { 'on': [] }
 Plug 'kevinhwang91/nvim-hlslens', has('nvim') ? {} : { 'on': [] }
-Plug 'petertriho/nvim-scrollbar', has('nvim') ? {} : { 'on': [] }
+" The scrollbar settings use the v1 API.
+Plug 'petertriho/nvim-scrollbar', has('nvim') ? { 'branch': 'v1' } : { 'on': [] }
 Plug 'otavioschwanck/tmux-awesome-manager.nvim', has('nvim') ? {} : { 'on': [] }
 Plug 'chrisgrieser/nvim-early-retirement', has('nvim') ? {} : { 'on': [] }
 
@@ -172,7 +179,6 @@ Plug 'ryanoasis/vim-devicons'
 
 " Pin managed plugins without changing installed checkouts during startup.
 let g:plugs['vim-sensible'].commit = '0ce2d843d6f588bb0c8c7eec6449171615dc56d9'
-let g:plugs['nvim-blame-line'].commit = '3557accc98e57a2b2139cc597d9611dd47e00eb1'
 let g:plugs['coc.nvim'].commit = '24477e09540dc0241cd6ea7ad003691a7bdf863e'
 let g:plugs['vim-airline'].commit = '8dc1bd0a116de527f6bc58c1d04386ba357c624f'
 let g:plugs['vim-fugitive'].commit = '3b753cf8c6a4dcde6edee8827d464ba9b8c4a6f0'
@@ -233,7 +239,7 @@ let g:plugs['bufferline.nvim'].commit = '655133c3b4c3e5e05ec549b9f8cc2894ac6f51b
 let g:plugs['dressing.nvim'].commit = '2d7c2db2507fa3c4956142ee607431ddb2828639'
 let g:plugs['gitsigns.nvim'].commit = 'fd780920613e541cbdfac41bf711583ed49f9249'
 let g:plugs['nvim-hlslens'].commit = 'be2d7b2be01860b5445a007ff2bc72b29896db6b'
-let g:plugs['nvim-scrollbar'].commit = '00fe857e7cd97ee5e556de643ee920b003a96b03'
+let g:plugs['nvim-scrollbar'].commit = 'f8e87b96cd6362ef8579be456afee3b38fd7e2a8'
 let g:plugs['tmux-awesome-manager.nvim'].commit = '5862c4849d2bc88eeb5d2d240dd4750bb8df8bed'
 let g:plugs['nvim-early-retirement'].commit = 'd73ddf7b8b776aa917947142873a05f733103757'
 if has_key(g:plugs, 'CodeGPT.nvim') | let g:plugs['CodeGPT.nvim'].commit = 'b17d92cbb71d2e41fc8d95809000fbb771f6fc49' | endif
@@ -244,11 +250,21 @@ let g:plugs['vim-devicons'].commit = '71f239af28b7214eebb60d4ea5bd040291fb7e33'
 " Initialize plugin system
 call plug#end()
 
-" Run PlugInstall if there are missing plugins
-if len(filter(values(g:plugs), '!isdirectory(v:val.dir)'))
-  PlugInstall --sync
+let s:missing_plugins = filter(keys(g:plugs), '!isdirectory(g:plugs[v:val].dir)')
+if get(g:, 'dotfiles_provision_editor', 0)
+  if !empty(s:missing_plugins)
+    execute 'PlugInstall --sync ' . join(map(copy(s:missing_plugins), 'fnameescape(v:val)'))
+    let s:missing_plugins = filter(s:missing_plugins, '!isdirectory(g:plugs[v:val].dir)')
+    if !empty(s:missing_plugins)
+      echohl ErrorMsg | echom 'Missing editor plugins: ' . join(s:missing_plugins, ', ') | echohl None
+      cquit
+    endif
+  endif
+  finish
 endif
 
+" Don't call absent plugin autoload functions on a partial installation.
+if index(s:missing_plugins, 'wilder.nvim') < 0
 " unset wildmenu
 set nowildmenu
 
@@ -291,6 +307,8 @@ call wilder#set_option('pipeline', [
       \   ),
       \ ])
 
+endif
+
 " Use the language server bundled with the plugin instead of resolving npm on startup.
 let g:copilot_version = v:false
 
@@ -323,11 +341,6 @@ let g:indentLine_fileTypeExclude = ['startify', 'floaterm', 'coc-explorer', 'coc
 
 " avoid for markdown as it sets the conceallevel to 2
 autocmd FileType markdown let g:indentLine_enabled=0
-
-" turn on gitblame by default
-if has('nvim')
-  autocmd BufEnter * EnableBlameLine
-endif
 
 " install coc extensions
 let g:coc_global_extensions = [
@@ -923,6 +936,7 @@ function! VisualExec(cmd) range
 endfunction
 
 " FZF Menu
+if index(s:missing_plugins, 'fuzzy-menu.vim') < 0
 nmap <silent> <space><space> <Plug>(Fzm)
 vmap <silent> <space><space> <Plug>(FzmVisual)
 " map mouse shift+left click to Fzm
@@ -1204,6 +1218,8 @@ call fuzzymenu#AddAll({
       \ },
       \ { 'after': 'call fuzzymenu#InsertModeIfNvim()', 'tags': ['misc']})
 
+endif
+
 " Maintain undo history between sessions
 if has("nvim")
   set undodir=~/.local/share/nvim/undodir
@@ -1320,44 +1336,26 @@ endfunction
 
 autocmd ColorScheme * call s:SetHighlights()
 
-" set colorscheme based on colorscheme variable
-if colorscheme == 'gruvbox_dark'
-  set background=dark
-  colorscheme gruvbox-material
-elseif colorscheme == 'gruvbox_light'
-  set background=light
-  colorscheme gruvbox-material
-elseif colorscheme == 'iceberg_dark'
-  set background=dark
-  colorscheme iceberg
-elseif colorscheme == 'iceberg_light'
-  set background=light
-  colorscheme iceberg
-elseif colorscheme == 'everforest_dark'
-  set background=dark
-  colorscheme everforest
-elseif colorscheme == 'everforest_light'
-  set background=light
-  colorscheme everforest
-elseif colorscheme == 'edge_dark'
-  set background=dark
-  colorscheme edge
-elseif colorscheme == 'edge_light'
-  set background=light
-  colorscheme edge
-elseif colorscheme == 'sonokai_dark'
-  set background=dark
-  colorscheme sonokai
-elseif colorscheme == 'sonokai_light'
-  set background=light
-  colorscheme sonokai
-elseif colorscheme != ''
+" Map the existing theme aliases and fall back when the plugin is missing.
+let s:theme = colorscheme
+if colorscheme =~# '^\%(gruvbox\|iceberg\|everforest\|edge\|sonokai\)_\%(dark\|light\)$'
+  let s:theme = substitute(colorscheme, '_\%(dark\|light\)$', '', '')
+  let &background = split(colorscheme, '_')[-1]
+  if s:theme ==# 'gruvbox'
+    let s:theme = 'gruvbox-material'
+  endif
+endif
+if !empty(s:theme)
   try
-    execute 'colorscheme '.colorscheme
-  catch
-    echohl WarningMsg | echom 'Unable to find colorscheme: ' . colorscheme . ' defaulting to gruvbox-material' | echohl None
-    set background=dark
-    colorscheme gruvbox-material
+    execute 'colorscheme ' . fnameescape(s:theme)
+  catch /^Vim\%((\a\+)\)\=:E185:/
+    if empty(globpath(&runtimepath, 'colors/gruvbox-material.vim'))
+      colorscheme default
+    else
+      echohl WarningMsg | echom 'Unable to find colorscheme: ' . s:theme | echohl None
+      set background=dark
+      colorscheme gruvbox-material
+    endif
   endtry
 endif
 
