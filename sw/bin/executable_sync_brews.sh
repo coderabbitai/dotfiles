@@ -23,7 +23,8 @@ trust_configured_brews() {
 }
 
 upgrade_brews() {
-  trust_configured_brews && brew update && brew upgrade && brew cleanup
+  # Update Homebrew itself first so older versions acquire the trust command.
+  brew update && trust_configured_brews && brew upgrade && brew cleanup
 }
 
 if [[ "${1-}" == --upgrade-only ]]; then
@@ -31,6 +32,7 @@ if [[ "${1-}" == --upgrade-only ]]; then
   exit $?
 fi
 
+brew command trust >/dev/null 2>&1 || brew update || exit 1
 brew tap molovo/revolver || exit 1
 brew trust --tap molovo/revolver || exit 1
 brew install --quiet revolver || exit 1
