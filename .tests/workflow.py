@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
 import subprocess
@@ -243,6 +244,10 @@ function zicdreplay() { :; }
         plugin.chmod(0o755)
         self.env["TMUX_TMPDIR"] = self.env["TMPDIR"]
         self.env["SHELL"] = "/bin/sh"
+        version = self.run_command("tmux", "-V").stdout
+        release = re.search(r"(\d+)\.(\d+)", version)
+        if release and tuple(map(int, release.groups())) < (2, 4):
+            self.skipTest("modern copy-mode-vi table requires tmux 2.4")
         (self.home / ".tmux.conf_local").write_text(
             'tmux_conf_theme_window_status_bell_fg="#ff5500"\n'
             'tmux_conf_theme_window_status_bell_attr="blink,bold"\n'
@@ -252,8 +257,8 @@ function zicdreplay() { :; }
             copy_keys = self.run_command("tmux", "list-keys", "-T", "copy-mode-vi").stdout
             self.assertRegex(copy_keys, r"\bv\s+send-keys -X begin-selection")
             self.assertRegex(copy_keys, r"\bC-v\s+send-keys -X rectangle-toggle")
-            session_key = self.run_command("tmux", "list-keys", "-T", "prefix", "C-c").stdout
-            self.assertIn("command-prompt -p new-session", session_key)
+            prefix = self.run_command("tmux", "list-keys", "-T", "prefix").stdout
+            self.assertRegex(prefix, r"\bC-c\s+command-prompt -p new-session")
             style = self.run_command("tmux", "show-options", "-gv", "window-status-format").stdout
             self.assertIn("#{?window_bell_flag,#[fg=#ff5500],}", style)
             self.assertIn("#{?window_bell_flag,#[blink],}", style)
@@ -261,6 +266,26 @@ function zicdreplay() { :; }
             self.assertIn("#{?window_activity_flag,#[none],}", style)
         finally:
             self.run_command("tmux", "kill-server", check=False)
+
+    def test_tmux_reload_reports_unrecoverable_binding_failure(self):
+        config = ROOT / "dot_tmux.conf"
+        self.stub("tmux", """case "$1" in
+          -V) echo 'tmux 3.8' ;;
+          display) echo active ;;
+          list-keys) echo 'bind-key -T prefix C-c new-session' ;;
+          source-file) echo 'fixture binding load failed' >&2; exit 7 ;;
+          run) case "$*" in *__apply_plugins*) echo 'plugins' >> "$TRACE" ;; esac ;;
+        esac""")
+        script = subprocess.run(
+            ["cut", "-c3-", str(config)], capture_output=True, text=True, check=True,
+        ).stdout
+        result = subprocess.run(
+            ["sh", "-s", "_apply_configuration"], input=script, cwd=self.home,
+            env=self.env, capture_output=True, text=True, timeout=12,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("fixture binding load failed", result.stderr)
+        self.assertFalse(self.trace.exists())
 
     def test_notification_prefilter_is_specific_to_the_selected_notifier(self):
         assets = "sw/assets/zsh-notify"
