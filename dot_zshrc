@@ -528,8 +528,18 @@ zvm_after_init() {
       zsh-users/zsh-autosuggestions
 } # end zvm_after_init
 
-zinit ice depth=1
-zinit light jeffreytse/zsh-vi-mode
+# Load the checkout installed by the stable release updater.
+_vi_mode_dir="${XDG_STATE_HOME:-$HOME/.local/state}/coderabbit-dotfiles/zsh-vi-mode.git"
+if [[ -r "$_vi_mode_dir/zsh-vi-mode.zsh" ]] &&
+   _vi_mode_refs=$(git -C "$_vi_mode_dir" rev-parse HEAD refs/coderabbit/installed-stable 2>/dev/null) &&
+   [[ "${_vi_mode_refs%%$'\n'*}" == "${_vi_mode_refs##*$'\n'}" ]]; then
+  source "$_vi_mode_dir/zsh-vi-mode.zsh"
+else
+  # Use Zsh's built-in vi keys until the plugin clears the cooldown.
+  bindkey -v
+  zvm_after_init
+fi
+unset _vi_mode_dir _vi_mode_refs
 
 # Set LANGTOOL env to empty values
 export LANGTOOL_USERNAME=""
