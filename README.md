@@ -56,14 +56,16 @@ for GitHub to use HTTP API. Also, it's useful to add this token to your
 `$HOME/.netrc` file. Run -
 `echo 'machine api.github.com login <user> password <token>' >> $HOME/.netrc`
 
-### GitHub org cloning script
+### Sync repositories
 
-To clone CodeRabbit, run: `gh_clone_all.sh coderabbitai $HOME/work`. This step
-is performed automatically on installation.
+**Sync CodeRabbit Repos** and **Sync FluxNinja Repos** in the tmux picker clone
+missing repositories and fast-forward clean checkouts on their default
+tracking branch. Checkouts with local changes, local commits, feature branches,
+or an in-progress Git operation are skipped. These commands only sync
+repositories. Run any dependency or hook setup from the project that needs it.
 
-### Git pull all repos script
-
-To update all repos in a directory, run: `pull_all.sh $HOME/work/coderabbitai`.
+Use `pull_all.sh "$HOME/Work/coderabbitai"` to sync existing checkouts without
+discovering or cloning new repositories.
 
 ## Preparing your terminal
 

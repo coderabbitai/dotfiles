@@ -608,8 +608,6 @@ if $AUTO_CLEAR_CACHES; then
     echo "Clearing go installation..."
     sudo rm -rf $HOME/go
     echo "Go installation cleared."
-    echo "Sync FluxNinja repos..."
-    $HOME/sw/bin/sync_fluxninja.sh
   fi
   if gum confirm "Do you want to prune docker builder cache?"; then
     echo "Pruning docker builder cache..."
