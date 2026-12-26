@@ -20,9 +20,22 @@ function _dotfiles_can_draw_async_git() {
 }
 
 function _dotfiles_enable_async_git_prompt() {
-  (( $+functions[@yazpt_segment_git] && ! $+functions[_dotfiles_yazpt_git] )) || return 0
+  (( $+functions[@yazpt_segment_git] && $+functions[@yazpt_segment_exit] &&
+     ! $+functions[_dotfiles_yazpt_git] )) || return 0
   functions[_dotfiles_yazpt_git]=${functions[@yazpt_segment_git]}
   functions[@yazpt_segment_git]=${functions[_dotfiles_prompt_git_segment]}
+  functions[_dotfiles_yazpt_exit]=${functions[@yazpt_segment_exit]}
+  functions[@yazpt_segment_exit]=${functions[_dotfiles_prompt_exit_segment]}
+}
+
+# Yazpt can consume a one-shot error suppression when it renders the prompt.
+function _dotfiles_prompt_exit_segment() {
+  if [[ ${_dotfiles_prompt_redraw:-} == true ]]; then
+    yazpt_state[exit]=$_dotfiles_prompt_exit_display
+  else
+    _dotfiles_yazpt_exit
+    _dotfiles_prompt_exit_display=$yazpt_state[exit]
+  fi
 }
 
 function _dotfiles_prompt_git_segment() {

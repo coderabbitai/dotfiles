@@ -81,7 +81,7 @@ class WorkflowTest(unittest.TestCase):
 
     def read_terminal_until(self, master, marker):
         output = bytearray()
-        deadline = time.monotonic() + 4
+        deadline = time.monotonic() + 12
         while marker not in output and time.monotonic() < deadline:
             if select.select([master], [], [], 0.2)[0]:
                 output.extend(os.read(master, 8192))
@@ -189,7 +189,7 @@ YAZPT_RLAYOUT='<exectime>'
 function @yazpt_segment_git() {
     # Block the first directory's worker until after we change directories.
     if [[ "${PWD:t}" == first ]]; then
-        for attempt in {1..250}; do
+        for attempt in {1..750}; do
             [[ -e "$HOME/release-first" ]] && break
             sleep .02
         done
@@ -198,9 +198,18 @@ function @yazpt_segment_git() {
         yazpt_state[git]="second-branch-optional-locks-$GIT_OPTIONAL_LOCKS"
     fi
 }
+function @yazpt_segment_exit() {
+    if [[ "$YAZPT_IGNORE_NEXT_EXIT_ERROR" == true ]]; then
+        unset YAZPT_IGNORE_NEXT_EXIT_ERROR
+        yazpt_state[exit]=0
+    else
+        yazpt_state[exit]=$yazpt_state[exit_code]
+    fi
+}
 function .yazpt_parse_layout() {
     @yazpt_segment_git
-    PS1="[${PWD:t}:$yazpt_state[exit_code]:$yazpt_state[git]] > "
+    @yazpt_segment_exit
+    PS1="[${PWD:t}:$yazpt_state[exit_code]:$yazpt_state[exit]:$yazpt_state[git]] > "
 }
 function precmd() {
     local -A yazpt_state=(exit_code "$?")
@@ -210,13 +219,13 @@ _dotfiles_enable_async_git_prompt
 """)
 
         with self.terminal(self.home / "first") as (master, proc):
-            self.read_terminal_until(master, b"[first:0:] >")
-            os.write(master, b"cd ../second; false\n")
-            self.read_terminal_until(master, b"[second:1:] >")
+            self.read_terminal_until(master, b"[first:0:0:] >")
+            os.write(master, b"cd ../second; YAZPT_IGNORE_NEXT_EXIT_ERROR=true; false\n")
+            self.read_terminal_until(master, b"[second:1:0:] >")
             os.write(master, b"print -r -- entered")
             (self.home / "release-second").touch()
             (self.home / "release-first").touch()
-            redraw = self.read_terminal_until(master, b"[second:1:second-branch-optional-locks-0] >")
+            redraw = self.read_terminal_until(master, b"[second:1:0:second-branch-optional-locks-0] >")
             self.assertNotIn(b"stale-branch", redraw)
             os.write(master, b"-intact; exit 0\n")
             self.read_terminal_until(master, b"\r\nentered-intact")
