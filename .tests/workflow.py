@@ -1,0 +1,249 @@
+"""Behavior checks that run without touching real checkouts or package managers."""
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class WorkflowTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.home = Path(scratch.name) / "fixture home"
+        self.bin = self.home / "sw/bin"
+        self.bin.mkdir(parents=True)
+        (self.bin / "git").symlink_to(shutil.which("git"))
+        self.trace = self.home / "calls"
+        self.env = {
+            "HOME": str(self.home),
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "ZDOTDIR": str(self.home),
+            "ZPROFILE_SOURCED": "1",
+            "TERM": "xterm-256color",
+            "TERM_PROGRAM": "ghostty",
+            "TRACE": str(self.trace),
+            "ASCII_WELCOME_ENABLED": "false",
+            "START_TMUX": "false",
+            "SET_TERMINAL_COLORS": "false",
+            "TMPDIR": scratch.name,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": str(self.home / ".gitconfig"),
+            "GIT_ALLOW_PROTOCOL": "file",
+            "GIT_AUTHOR_NAME": "Fixture",
+            "GIT_AUTHOR_EMAIL": "test@example.org",
+            "GIT_COMMITTER_NAME": "Fixture",
+            "GIT_COMMITTER_EMAIL": "test@example.org",
+        }
+
+    def copy(self, source, target, executable=False):
+        path = self.home / target
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / source, path)
+        if executable:
+            path.chmod(0o755)
+        return path
+
+    def stub(self, name, body):
+        path = self.bin / name
+        path.unlink(missing_ok=True)
+        path.write_text("#!/bin/sh\n" + body + "\n")
+        path.chmod(0o755)
+
+    def run_command(self, *args, check=True):
+        return subprocess.run(
+            args, cwd=self.home, env=self.env, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=12, check=check,
+        )
+
+    def interact(self, body=b"exit\n"):
+        master, slave = pty.openpty()
+        with subprocess.Popen(
+            [shutil.which("zsh"), "-di"], cwd=self.home, env=self.env,
+            stdin=slave, stdout=slave, stderr=slave, start_new_session=True,
+        ) as proc:
+            os.close(slave)
+            output = bytearray()
+            try:
+                os.write(master, body)
+                deadline = time.monotonic() + 12
+                while time.monotonic() < deadline:
+                    if not select.select([master], [], [], 0.2)[0]:
+                        if proc.poll() is not None:
+                            break
+                        continue
+                    try:
+                        data = os.read(master, 8192)
+                    except OSError:
+                        break
+                    if not data:
+                        break
+                    output.extend(data)
+                proc.wait(timeout=1)
+                self.assertEqual(proc.returncode, 0, output.decode(errors="replace"))
+                return output.decode(errors="replace")
+            finally:
+                os.close(master)
+                if proc.poll() is None:
+                    proc.kill()
+
+    def shell_fixture(self):
+        for source, target in [
+            ("dot_zshrc", ".zshrc"), ("dot_aliases", ".aliases"),
+            ("sw/assets/executable_utils.zsh", "sw/assets/utils.zsh"),
+            ("sw/assets/base16-gruvbox-dark-medium.config", "sw/assets/base16-gruvbox-dark-medium.config"),
+            ("sw/assets/executable_insults.zsh", "sw/assets/insults.zsh"),
+            ("sw/assets/zsh_cnf.zsh", "sw/assets/zsh_cnf.zsh"),
+        ]:
+            self.copy(source, target)
+        # Avoid relying on the host terminal or process ancestry.
+        self.stub("ps", "printf '1\n'")
+        for name in ("curl", "sudo", "gum", "pip3", "docker"):
+            self.stub(name, 'printf "unexpected %s\n" "$0" >> "$TRACE"; exit 97')
+
+    def test_shell_starts_without_installing_or_prompting(self):
+        self.shell_fixture()
+        self.stub("autoupdate.zsh", 'printf "%s %s\n" "$1" "$SYSTEM_UPDATE_DAYS" >> "$TRACE"')
+        (self.home / ".zshrc_local").write_text("SYSTEM_UPDATE_DAYS=14\nAUTO_CLEAR_CACHES=true\n")
+        out = self.interact(b"print -r READY-${TERMINAL}; sleep 1; exit\n")
+        self.assertIn("\r\nREADY-ghostty", out)
+        self.assertNotIn("command not found", out)
+        self.assertEqual(self.trace.read_text(), "--auto 14\n")
+
+    def test_shell_attaches_selected_tmux_session(self):
+        self.shell_fixture()
+        self.env["START_TMUX"] = "true"
+        self.stub("tmux", """case "$1" in
+          list-sessions) printf '%s\n' '$7 session with spaces' ;;
+          -u) printf '%s\n' "$*" >> "$TRACE" ;;
+          *) exit 1 ;;
+        esac""")
+        self.stub("fzf", 'cat >/dev/null; printf "%s\n" \'$7 session with spaces\'')
+        self.interact()
+        self.assertEqual(self.trace.read_text(), "-u attach -t $7\n")
+
+    def test_shell_preserves_tmux_picker_commands(self):
+        settings = (ROOT / "dot_tmux.conf.settings").read_text()
+        for label, command in [
+            ("Autoupdate Dotfiles Environment", "autoupdate.zsh --force"),
+            ("Sync CodeRabbit Repos", "sync_coderabbitai.sh"),
+            ("Sync FluxNinja Repos", "sync_fluxninja.sh"),
+        ]:
+            lines = [line for line in settings.splitlines() if label in line]
+            self.assertEqual(len(lines), 1)
+            self.assertIn(f"win_split -a '{command}'", lines[0])
+
+    def test_editors_start_when_vim_plug_is_unavailable(self):
+        self.copy("dot_vimrc", ".vimrc")
+        self.copy("dot_config/nvim/init.vim", ".config/nvim/init.vim")
+        self.stub("curl", 'printf "%s\n" "curl attempted" >> "$TRACE"; exit 28')
+        result = self.run_command(shutil.which("vim"), "-Nu", str(self.home / ".vimrc"), "-n", "-i", "NONE", "-es", "+qa!")
+        self.assertEqual(result.returncode, 0)
+        result = self.run_command(shutil.which("nvim"), "--headless", "-n", "-i", "NONE", "+qa!")
+        self.assertIn("Starting without plugins", result.stderr)
+        self.assertNotIn("Error in", result.stderr)
+        self.assertEqual(self.trace.read_text().splitlines(), ["curl attempted", "curl attempted"])
+
+    def test_git_uses_the_configured_transport(self):
+        self.copy("dot_gitconfig", ".gitconfig")
+        for remote in (
+            "https://github.com/coderabbitai/example.git",
+            "git@github.com:coderabbitai/example.git",
+            "ssh://git@github.com/coderabbitai/example.git",
+        ):
+            self.assertEqual(self.run_command("git", "ls-remote", "--get-url", remote).stdout.strip(), remote)
+        self.assertIn(
+            "!gh auth git-credential",
+            self.run_command("git", "config", "--get-urlmatch", "credential.helper", "https://github.com").stdout,
+        )
+
+    def test_clone_uses_github_cli_transport(self):
+        for protocol, expected in [
+            ("https", "https://github.com/demo/example.git"),
+            ("ssh", "ssh://git@github.com/demo/example.git"),
+        ]:
+            self.stub("gh", f'case "$1" in config) echo {protocol} ;; repo) echo example ;; esac')
+            self.stub("git", 'printf "%s\\n" "$*" >> "$TRACE"')
+            self.trace.unlink(missing_ok=True)
+            self.run_command("bash", ROOT / "sw/bin/executable_gh_clone_all.sh", "demo", self.home / "work")
+            self.assertIn(f"clone --quiet -- {expected}", self.trace.read_text())
+
+    def test_workstation_setup_trusts_taps_before_install(self):
+        self.copy("sw/assets/workstation/Brewfile", "sw/assets/workstation/Brewfile")
+        self.copy(
+            "sw/assets/workstation/executable_install-tools.sh",
+            "sw/assets/workstation/install-tools.sh",
+            executable=True,
+        )
+        self.copy("sw/assets/workstation/tools.versions", "sw/assets/workstation/tools.versions")
+        self.copy(
+            "sw/assets/workstation/neovim-python.requirements",
+            "sw/assets/workstation/neovim-python.requirements",
+        )
+        (self.home / ".brew_local").write_text('PACKAGES+=( fixture-formula )\n')
+        self.stub("brew", r"""
+printf "brew %s
+" "$*" >> "$TRACE"
+case "$1 $2" in
+  'bundle list'|'tap ') printf '%s
+' anomalyco/tap hashicorp/tap ;;
+esac
+""")
+        for name in ("go", "npm", "pipx"):
+            self.stub(name, 'printf "%s %s\\n" "$0" "$*" >> "$TRACE"')
+        self.stub("gh", 'printf "gh %s\\n" "$*" >> "$TRACE"; [ "$2" != list ] || printf "gh dash dlvhdr/gh-dash v4.25.2\\n"')
+        self.stub("python3", r"""
+test "$1 $2" = '-m venv'
+mkdir -p "$3/bin"
+cat > "$3/bin/python" <<'SH'
+#!/bin/sh
+printf "venv Python %s
+" "$*" >> "$TRACE"
+SH
+chmod +x "$3/bin/python"
+""")
+        self.run_command(shutil.which("zsh"), "-f", ROOT / "sw/bin/executable_sync_brews.sh")
+        calls = self.trace.read_text()
+        self.assertLess(calls.index("brew trust --formula hashicorp/tap/terraform"), calls.index("brew bundle install --no-upgrade"))
+        self.assertIn("brew install --formula fixture-formula", calls)
+        self.assertIn("pipx install --force pre-commit==", calls)
+        self.assertIn("venv Python -m pip install", calls)
+        self.assertNotIn("brew upgrade", calls)
+        self.assertNotIn("gh extension install", calls)
+
+    def test_repo_sync_preserves_local_work_and_ignores_hooks(self):
+        parent = self.home / "work repos"
+        parent.mkdir()
+        upstream = self.home / "upstream"
+        self.run_command("git", "init", "-q", "-b", "main", upstream)
+        tracked = upstream / "tracked"
+        tracked.write_text("original")
+        self.run_command("git", "-C", upstream, "add", "tracked")
+        self.run_command("git", "-C", upstream, "commit", "-qm", "initial")
+        for name in ("clean", "dirty", "feature", "divergent"):
+            self.run_command("git", "clone", "-q", upstream, parent / name)
+        (parent / "dirty/local").write_text("keep")
+        self.run_command("git", "-C", parent / "feature", "switch", "-qc", "topic")
+        self.run_command("git", "-C", parent / "divergent", "commit", "-qm", "local", "--allow-empty")
+        hook = parent / "clean/.git/hooks/post-merge"
+        hook.write_text("#!/bin/sh\nprintf hook >> \"$TRACE\"\n")
+        hook.chmod(0o755)
+        tracked.write_text("updated")
+        self.run_command("git", "-C", upstream, "commit", "-qam", "upstream")
+        result = self.run_command("bash", ROOT / "sw/bin/executable_pull_all.sh", parent)
+        self.assertIn("clean: updated", result.stdout)
+        self.assertIn("divergent: skipped", result.stdout)
+        self.assertEqual((parent / "clean/tracked").read_text(), "updated")
+        for name in ("dirty", "feature", "divergent"):
+            self.assertEqual((parent / name / "tracked").read_text(), "original")
+        self.assertFalse(self.trace.exists())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

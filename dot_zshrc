@@ -1,6 +1,6 @@
 # source ~/.zprofile if ZPROFILE_SOURCED is not set
 if [[ -z "$ZPROFILE_SOURCED" ]]; then
-  source ~/.zprofile
+  [[ -r ~/.zprofile ]] && source ~/.zprofile
 fi
 
 function should_use_minimal_shell() {
@@ -39,7 +39,7 @@ if should_use_minimal_shell; then
   return 0
 fi
 
-export LS_COLORS="$(vivid generate gruvbox-dark)"
+(( $+commands[vivid] )) && export LS_COLORS="$(vivid generate gruvbox-dark)"
 
 export BAT_THEME="gruvbox-dark"
 
@@ -52,109 +52,41 @@ export LESS="-R"
 
 export MANPAGER="sh -c 'col -bx | bat -l man -p'"
 
-export EDITOR=nvim
-export SET_TERMINAL_COLORS=true
+if [[ -z "$EDITOR" ]]; then
+  if (( $+commands[nvim] )); then export EDITOR=nvim; else export EDITOR=vi; fi
+fi
+: ${SET_TERMINAL_COLORS:=true}
+export SET_TERMINAL_COLORS
 
-function set_terminal {
-	if [[ -z "${TERMINAL:-}" ]]; then
-
-		# |
-		# | Check for the terminal name (depening on os)
-		# | ===========================================
-		OS="$(uname)"
-		if [[ "$OS" = "Darwin" ]]; then
-			export TERMINAL=$TERM_PROGRAM
-			# test whether ~/.iterm2_profile_check_v2 doesn't exist
-			if [[ ! -e "${HOME}/.iterm2_profile_check_v2" ]]; then
-        rm -f "${HOME}/.iterm2_profile_check"
-        if gum confirm "Do you want to use CodeRabbit's bundled iTerm2 colors/font profile?"; then
-					# install iterm2 profile
-					cp ~/sw/assets/iterm2_gruvbox.json ~/Library/Application\ Support/iTerm2/DynamicProfiles/
-					# execute the script
-					pip3 install iterm2 && python3 ~/sw/assets/iterm2_default.py && touch "${HOME}/.iterm2_profile_check_v2" || (echo; echo; echo "Failed to install iTerm2 profile. You might need to enable Python API within iTerm2 preferences (under Magic tab). Press Enter to continue." && read)
-          # ask about wallpaper
-          if gum confirm "Do you want to use matching wallpaper?"; then
-  					# set the wallpaper to ~/sw/assets/apple_gruvbox.heic
-	  				osascript -e "tell application \"Finder\" to set desktop picture to POSIX file \"$HOME/sw/assets/apple_gruvbox.heic\""
-          fi
-        else
-					echo "no" > "${HOME}/.iterm2_profile_check_v2"
-				fi
-			fi
-      return
-    fi
-
-    # Other OS'es
-		if [[ "${OS#CYGWIN}" != "${OS}" ]]; then
-			export TERMINAL="mintty"
-		elif [[ "$TERM" = "xterm-kitty" ]]; then
-			export TERMINAL="kitty"
-		else
-			# |
-			# | Depending on how the script was invoked, we need
-			# | to loop until pid is no longer a subshell
-			# | ===========================================
-			pid="$$"
-			export TERMINAL="$(ps -h -o comm -p $pid)"
-			while [[ "${TERMINAL:(-2)}" == "sh" ]]; do
-				pid="$(ps -h -o ppid -p $pid)"
-				export TERMINAL="$(ps -h -o comm -p $pid)"
-			done
-		fi
-	fi
-}
-
-
-if [[ -z "$START_TMUX" ]]; then
-  export START_TMUX=true
+# Keep the outer terminal's identity available to tmux and notification hooks.
+if [[ -z "$TERMINAL" ]]; then
+  case "$OSTYPE:$TERM" in
+    cygwin:*) TERMINAL=mintty ;;
+    *:xterm-kitty) TERMINAL=kitty ;;
+    *) TERMINAL=${TERM_PROGRAM:-$TERM} ;;
+  esac
+  export TERMINAL
 fi
 
-# check whether tmux command exists
-if [[ -x "$(command -v tmux)" ]]; then
-  # Shell environment probes (Claude Code, VS Code, etc.) may invoke an
-  # "interactive" zsh with -c but without a terminal. Never launch tmux/fzf
-  # for those processes; reserve the session picker for a real terminal.
-  if $START_TMUX && [[ -o interactive && -t 0 && -t 1 && -z ${ZSH_EXECUTION_STRING:-} && -z ${TMUX:-} ]]; then
-    export START_TMUX=false
-    set_terminal
-    DETACHED_SESSIONS=$(tmux ls 2&>/dev/null | grep -v attached)
-    # check whether tmux has sessions that are in detached state
-    if [[ -n "$DETACHED_SESSIONS" ]]; then
-      # get the list of detached sessions
-      DETACHED_SESSIONS=$(tmux ls | grep -v attached)
-      # Add "New Session" to the list of detached sessions
-      DETACHED_SESSIONS="New Session\n$DETACHED_SESSIONS"
-      #local PREVIEW="TOKEN={} && echo 'token: $TOKEN'"
-      # use fzf to select a session
-      SESSION_NAME=$(echo "$DETACHED_SESSIONS" | \
-        fzf --header="== Attach to a detached session ==" \
-        --ansi --color="dark" \
-        --preview="$HOME/sw/assets/.session_preview {}")
-      # if the user selected a session, attach to it
-      # otherwise, create a new session
-      if [[ $SESSION_NAME == "New Session" ]]; then
-        tmux -u new-session
-      else
-        # extract session name
-        SESSION_NAME=$(echo "$SESSION_NAME" |  cut -d':' -f1)
-        tmux -u attach -t $SESSION_NAME
-      fi
-    else
-      tmux -u new-session
-    fi
-    exit
+: ${START_TMUX:=true}
+export START_TMUX
+if [[ "$START_TMUX" == true && -z "$TMUX" ]] && (( $+commands[tmux] )); then
+  export START_TMUX=false
+  detached_sessions=$(tmux list-sessions -f '#{==:#{session_attached},0}' -F '#{session_id} #{session_name}' 2>/dev/null)
+  if [[ -n "$detached_sessions" ]] && (( $+commands[fzf] )); then
+    selected_session=$(printf '%s\n' 'New Session' "$detached_sessions" | fzf \
+      --header='== Attach to a detached session ==' --ansi --color=dark \
+      --preview="${(q)HOME}/sw/assets/.session_preview {}")
+    case "$selected_session" in
+      'New Session') tmux -u new-session && exit ;;
+      '$'*) tmux -u attach -t "${selected_session%% *}" && exit ;;
+    esac
+  else
+    tmux -u new-session && exit
   fi
 fi
 
-# Check for Homebrew to be present, install if it's missing
-if ! command -v brew &> /dev/null; then
-  echo "Installing homebrew..."
-  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  # source ~/.zprofile to update PATH
-  source ~/.zprofile
-fi
-
-figlet -w 80 CodeRabbit Zsh && echo "" 2&>/dev/null
+if (( $+commands[figlet] )); then figlet -w 80 CodeRabbit Zsh; print; fi
 
 source ~/sw/assets/utils.zsh
 
@@ -162,7 +94,15 @@ source ~/sw/assets/utils.zsh
 function preexec() {
   typeset -g +x LAST_COMMAND="$2"
   if [[ -n "$TMUX" ]]; then
-    eval "$(tmux show-environment -s 2>/dev/null | grep -v '^unset')"
+    local entry
+    for entry in "${(@f)$(tmux show-environment 2>/dev/null)}"; do
+      case "$entry" in
+        (DISPLAY|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY|TERMINAL|SET_TERMINAL_COLORS|ITERM_SESSION_ID|TERM_SESSION_ID)=*)
+          export "$entry" ;;
+        -(DISPLAY|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY|TERMINAL|SET_TERMINAL_COLORS|ITERM_SESSION_ID|TERM_SESSION_ID))
+          unset "${entry#-}" ;;
+      esac
+    done
   fi
 }
 
@@ -172,15 +112,15 @@ function zshexit() {
     rm -f -- "$_welcome_status_dir"/{pending,ready}
     rmdir -- "$_welcome_status_dir" 2>/dev/null
   fi
-  figlet -w 80 CodeRabbit zsh
-  cowsay -d "zsh exiting... see you later..."
+  (( $+commands[figlet] )) && figlet -w 80 CodeRabbit zsh
+  (( $+commands[cowsay] )) && cowsay -d "zsh exiting... see you later..."
 }
 
 # configure zsh to show hidden files in auto-completion
 setopt globdots
 setopt interactivecomments
 
-eval $(thefuck --alias)
+(( $+commands[thefuck] )) && eval "$(thefuck --alias)"
 
 if [[ $OSTYPE == 'darwin'* ]]; then
   for _sdk_file in path completion; do
@@ -190,7 +130,7 @@ if [[ $OSTYPE == 'darwin'* ]]; then
   unset _sdk_file _sdk_path
 fi
 
-PS1="$(pwd) > "
+PS1='%~ %# '
 PROMPT_LAYOUT='<excuse><cheers><vcs><nl>[<cwd><? ><exit>] <char> '
 
 if [[ -z "$ITERM2_INTEGRATION_DETECTED" ]]; then
@@ -205,7 +145,7 @@ if [[ $OSTYPE == 'darwin'* ]]; then
     test -e "${HOME}/.iterm2_shell_integration.zsh" && source "${HOME}/.iterm2_shell_integration.zsh" && \
       ITERM2_INTEGRATION_DETECTED=true && PROMPT_LAYOUT="%{$(iterm2_prompt_mark)%} $PROMPT_LAYOUT%{$(iterm2_prompt_end)%}"
     # read $HOME/.iterm2_profile_check_v2 file and check if it contains "no"
-    if [[ $(cat "${HOME}/.iterm2_profile_check_v2") == "no" ]]; then
+    if [[ ! -r "$HOME/.iterm2_profile_check_v2" || $(<"$HOME/.iterm2_profile_check_v2") == no ]]; then
       SET_TERMINAL_COLORS=true
     else
       SET_TERMINAL_COLORS=false
@@ -387,19 +327,28 @@ zvm_config() {
   ZVM_OPPEND_MODE_CURSOR=$ZVM_CURSOR_UNDERLINE
 }
 
+function load_fzf_bindings() {
+  if [[ -r ~/.fzf.zsh ]]; then
+    source ~/.fzf.zsh
+  elif (( $+commands[fzf] )); then
+    local bindings
+    bindings=$(fzf --zsh 2>/dev/null) && eval "$bindings"
+  fi
+}
+
 # See - https://github.com/jeffreytse/zsh-vi-mode#execute-extra-commands
 zvm_after_init() {
   if (( ! $+functions[zinit] )); then
     autoload -Uz compinit
     compinit -i
-    [[ -r ~/.fzf.zsh ]] && source ~/.fzf.zsh
+    load_fzf_bindings
     return 0
   fi
   # Exclude insecure completion paths without waiting for confirmation.
   : ${ZINIT[COMPINIT_OPTS]:=-i}
   zicompinit
 
-  [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+  load_fzf_bindings
 
   # zoxide
   zinit wait lucid atinit'eval "$(zoxide init zsh --cmd cd)"' nocd for /dev/null
@@ -568,7 +517,7 @@ if [ -z "$CNF_TF_ENABLED" ]; then
   CNF_TF_ENABLED=true
 fi
 
-if $CNF_TF_ENABLED; then
+if $CNF_TF_ENABLED && (( $+commands[thefuck] )); then
   source $HOME/sw/assets/zsh_cnf.zsh
 fi
 
@@ -578,45 +527,6 @@ fi
 
 if [ -z "$ASCII_WELCOME_SNOOZE" ]; then
   ASCII_WELCOME_SNOOZE=43200
-fi
-
-# Cache deletion has its own opt-in, independent of routine updates.
-if [ -z "$AUTO_CLEAR_CACHES" ]; then
-  AUTO_CLEAR_CACHES=false
-fi
-
-if [ -z "$AUTO_CLEAR_CACHES_SECONDS" ]; then
-  AUTO_CLEAR_CACHES_SECONDS=7890000
-fi
-
-if $AUTO_CLEAR_CACHES; then
-  if [ -f "$HOME/.auto_clear_caches" ]; then
-    if [ "$(($(date +%s) - $(cat $HOME/.auto_clear_caches)))" -lt "$AUTO_CLEAR_CACHES_SECONDS" ]; then
-      AUTO_CLEAR_CACHES=false
-    else
-      echo $(date +%s) > $HOME/.auto_clear_caches
-    fi
-  else
-    echo $(date +%s) > $HOME/.auto_clear_caches
-  fi
-fi
-
-if $AUTO_CLEAR_CACHES; then
-  # ask the user if they want to clear go installation as it bloats over time
-  printf "Go installation grows over time and it's recommended to clear it periodically.\n"
-  if gum confirm "Do you want to clear the go installation?"; then
-    echo "Clearing go installation..."
-    sudo rm -rf $HOME/go
-    echo "Go installation cleared."
-  fi
-  if gum confirm "Do you want to prune docker builder cache?"; then
-    echo "Pruning docker builder cache..."
-    docker builder prune -f -a
-    echo "Docker builder cache pruned."
-    echo "Pruning docker system..."
-    docker system prune -f -a
-    echo "Docker system pruned."
-  fi
 fi
 
 # check timestamp when welcome was last displayed and if it's less than ASCII_WELCOME_SNOOZE then disable ascii art. Also update the timestamp if ascii art is going to be displayed.
@@ -635,7 +545,15 @@ fi
 # check whether ascii art is enabled
 if $ASCII_WELCOME_ENABLED; then
   # print a random cowsay using fortune using only *.cow files located at $(brew --prefix)/share/cows
-  fortune | cowsay -f $(find $(brew --prefix)/share/cowsay/cows/ -name "*.cow" | shuf -n 1)
+  if (( $+commands[fortune] && $+commands[cowsay] )); then
+    cows=("$HOMEBREW_PREFIX"/share/cowsay/cows/*.cow(N))
+    if (( ${#cows} )); then
+      fortune | cowsay -f "${cows[1+RANDOM%${#cows}]}"
+    else
+      fortune | cowsay
+    fi
+    unset cows
+  fi
   # Welcome status can take seconds on a slow network. Display it when ready.
   _welcome_status_dir=$(mktemp -d "${TMPDIR:-/tmp}/zsh-welcome.XXXXXXXX")
   if [[ -n "$_welcome_status_dir" ]]; then
@@ -673,7 +591,7 @@ if [[ $TERM == *"tmux"* || $TERM == *"screen"* || -n $TMUX ]]; then
   echo -e "${YELLOW_BRIGHT} Press ${CYAN_BRIGHT}<C-a C-Space>${YELLOW_BRIGHT} for fuzzy menu - look for additional commands under ${CYAN_BRIGHT}menu${YELLOW_BRIGHT} selection${RESET}"
   echo -e "${YELLOW_BRIGHT} Press ${CYAN_BRIGHT}F12${YELLOW_BRIGHT} for tmux menu${RESET}"
 else 
-  sessions=$(tmux list-sessions 2&> /dev/null | cut -d ":" -f1)
+  sessions=$(tmux list-sessions -F "#{session_name}" 2>/dev/null)
   # check whether $sessions is not empty
   if [ -n "$sessions" ]; then
     echo -e "\n${BOLD}${CYAN_BRIGHT}  == Active tmux Sessions ==${RESET}";
@@ -689,6 +607,6 @@ echo -e "${YELLOW_BRIGHT} Press ${CYAN_BRIGHT}<TAB>${YELLOW_BRIGHT} to invoke au
 echo
 
 # override terminal profile colors using escape codes
-if $SET_TERMINAL_COLORS; then
+if [[ "$SET_TERMINAL_COLORS" == true ]]; then
   $HOME/sw/assets/set_colors.zsh
 fi

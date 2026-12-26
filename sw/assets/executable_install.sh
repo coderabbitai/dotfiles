@@ -57,8 +57,8 @@ if [ "$SHELL" != "$zsh_path" ]; then
 fi
 
 if ! gh auth status --hostname github.com >/dev/null 2>&1; then
-	echo "Authenticating with GitHub over SSH..."
-	gh auth login -p ssh
+	echo "Authenticating with GitHub..."
+	gh auth login --hostname github.com
 fi
 
 if [ ! -e "$HOME/.gitconfig_local" ] && [ ! -L "$HOME/.gitconfig_local" ]; then
@@ -68,7 +68,17 @@ if [ ! -e "$HOME/.gitconfig_local" ] && [ ! -L "$HOME/.gitconfig_local" ]; then
 	git config --file "$HOME/.gitconfig_local" user.email "$email"
 fi
 
-chezmoi init git@github.com:coderabbitai/dotfiles.git
+if [[ "$(gh config get git_protocol --host github.com 2>/dev/null)" == ssh ]]; then
+	dotfiles_origin=ssh://git@github.com/coderabbitai/dotfiles.git
+else
+	dotfiles_origin=https://github.com/coderabbitai/dotfiles.git
+fi
+# Before the managed Git config is applied, make HTTPS credentials available
+# only to this clone. Keep an existing source checkout and its configured remote.
+if [[ ! -d "$(chezmoi source-path)/.git" ]]; then
+	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.https://github.com.helper \
+		GIT_CONFIG_VALUE_0='!gh auth git-credential' chezmoi init "$dotfiles_origin"
+fi
 chezmoi apply -v
 
 # Initial machine setup is explicit and separate from updating dotfiles.

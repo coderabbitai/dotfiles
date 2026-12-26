@@ -31,9 +31,10 @@ chezmoi apply -v
 
 Open a new terminal after setup to load the updated shell configuration. On an existing machine the installer reuses your GitHub authentication and Git identity when present.
 
-Recommend using `GitHub CLI` for authenticating with GitHub. Run
-`gh auth login`. Alternatively, add
-[SSH key to your GitHub account](https://docs.github.com/en/authentication/connecting-to-github-with-ssh).
+Use `gh auth login` to authenticate and select HTTPS or SSH. Bulk clone uses
+that selection. Existing checkouts use their saved remote URLs. If a checkout
+previously relied on the shared URL rewrite, set that checkout's remote to its
+preferred HTTPS or SSH URL. SSH requires an authorized GitHub key.
 
 ## Git setup
 
@@ -47,14 +48,10 @@ Provide username and email address by creating `.gitconfig_local` e.g.
   email = harjot@coderabbit.ai
 [github]
    user = <github user name>
-   token = <personal access token>
 ```
 
-You can generate
-[personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token)
-for GitHub to use HTTP API. Also, it's useful to add this token to your
-`$HOME/.netrc` file. Run -
-`echo 'machine api.github.com login <user> password <token>' >> $HOME/.netrc`
+The HTTPS credential helper uses your GitHub CLI login. Keep secrets in your
+local credential store.
 
 ### Sync repositories
 
@@ -75,8 +72,30 @@ discovering or cloning new repositories.
 
 ## Homebrew
 
-Homebrew is the default package manager for this environment. You can provide
-private packages by adding them to: `$HOME/.brew_local`
+Run `~/sw/bin/sync_brews.sh` for explicit workstation setup. It installs the
+shared [Brewfile](sw/assets/workstation/Brewfile) and the developer tools pinned
+in [tools.versions](sw/assets/workstation/tools.versions). Existing Homebrew
+packages keep their versions during setup. Personal packages can still go in
+`~/.brew_local` via the `PACKAGES` and `CASKS` arrays. The scheduled updater
+continues to run Homebrew upgrades.
+
+Python CLIs install through pipx. Neovim's Python provider has a dedicated
+virtual environment. For project dependencies, create a project virtual
+environment. Keep any existing project and editor settings in place.
+
+### Optional terminal setup
+
+- Run `~/sw/assets/workstation/setup-iterm2.sh` to install and select the bundled
+  iTerm2 profile. Enable the iTerm2 Python API before running it. Use
+  `--integration` for the separate upstream shell integration installer.
+- Shell startup never deletes caches. Use `go clean -cache -testcache` to clear
+  Go's build and test cache, or `docker builder prune` to clean the builder cache.
+
+### Local checks
+
+Run `zsh -f .tests/updates.zsh` and `python3 .tests/workflow.py` from a checkout.
+These tests use temporary home directories, disposable Git repositories and
+stubbed package managers.
 
 ## Updates
 

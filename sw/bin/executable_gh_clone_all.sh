@@ -18,6 +18,12 @@ export SSH_ASKPASS_REQUIRE=never
 if [[ -z "${GIT_SSH_COMMAND:-}" && -z "${GIT_SSH:-}" ]]; then
   export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=15'
 fi
+# Honor the transport selected during GitHub CLI setup.
+if [[ "$(GH_PROMPT_DISABLED=1 gh config get git_protocol --host github.com 2>/dev/null)" == ssh ]]; then
+  github_origin=ssh://git@github.com
+else
+  github_origin=https://github.com
+fi
 repos=$(GH_PROMPT_DISABLED=1 gh repo list "$org" --limit 99999 --json name --jq '.[].name') || exit 1
 failed=0
 while IFS= read -r name; do
@@ -29,7 +35,7 @@ while IFS= read -r name; do
   fi
   target="$destination/$name"
   [[ ! -e "$target" && ! -L "$target" ]] || continue
-  if git -c core.hooksPath=/dev/null clone --quiet -- "git@github.com:$org/$name.git" "$target"; then
+  if git -c core.hooksPath=/dev/null clone --quiet -- "$github_origin/$org/$name.git" "$target"; then
     printf '%s: cloned\n' "$name"
   else
     printf '%s: clone failed\n' "$name" >&2

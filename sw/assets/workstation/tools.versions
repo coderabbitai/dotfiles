@@ -1,0 +1,17 @@
+# Package manager and pinned package
+go github.com/josharian/impl@v1.5.0
+go github.com/koron/iferr@v1.0.0
+go github.com/davidrjenni/reftools/cmd/fillstruct@v0.0.0-20250907133731-34b10582faa4
+go github.com/orlangure/gocovsh@v0.6.1
+go github.com/bufbuild/buf-language-server/cmd/bufls@v0.0.0-20240213221648-8e42e5e2e24f
+go github.com/grafana/jsonnet-language-server@v0.18.0
+go github.com/terraform-linters/tflint@v0.66.0
+npm @github/copilot@1.0.129
+npm vercel@69.10.0
+npm turbo@2.11.17
+npm bash-language-server@5.8.1
+npm dockerfile-language-server-nodejs@0.15.0
+npm graphql-language-service-cli@5.0.0
+npm husky@9.1.7
+pipx pre-commit==4.7.0
+gh dlvhdr/gh-dash@v4.28.1

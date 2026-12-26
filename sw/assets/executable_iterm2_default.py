@@ -10,7 +10,10 @@ async def main(connection):
             await profile.async_make_default()
             # set current profile
             full = await profile.async_get_full_profile()
-            await app.current_terminal_window.current_tab.current_session.async_set_profile(full)
+            window = app.current_terminal_window
+            if window and window.current_tab and window.current_tab.current_session:
+                await window.current_tab.current_session.async_set_profile(full)
             return
+    raise RuntimeError("GruvboxDark profile has not loaded in iTerm2. Open iTerm2 and retry.")
 
 iterm2.run_until_complete(main)
