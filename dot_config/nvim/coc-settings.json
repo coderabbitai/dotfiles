@@ -53,7 +53,7 @@
   "snippets.priority": 89,
   "coc.source.zsh.priority": 99,
   "tsserver.maxTsServerMemory": 8192,
-  "go.checkForUpdates": "install",
+  "go.checkForUpdates": "disabled",
   "go.goplsOptions": {
     "local": "fluxninja.com",
     "gofumpt": true,

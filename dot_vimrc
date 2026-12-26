@@ -20,8 +20,9 @@ endif
 " allow to scroll in the preview and other actions
 set mouse=a
 
-" enable mousemoveevent
-set mousemoveevent
+if exists("+mousemoveevent")
+  set mousemoveevent
+endif
 
 set number
 
@@ -52,25 +53,23 @@ vmap <C-c> "+y
 let mapleader='\\'
 map <Leader> <Plug>(easymotion-prefix)
 
-if exists('$TMUX')
-  let g:last_tmux_uuid=system('tmux show-environment -g TMUX_UUID  2> /dev/null')
-  " autocmd to check of uuid changes and prompt user if they want
-  autocmd FocusGained * let tmux_uuid=system('tmux show-environment -g TMUX_UUID  2> /dev/null') | if g:last_tmux_uuid != tmux_uuid  | let g:last_tmux_uuid=tmux_uuid | let cfm=confirm("Autoupdate detected, reload .vimrc?", "&Yes\n&No", 1) | if cfm == 1 | source $MYVIMRC | endif | endif
-endif
-
 " For Git plugin
 set diffopt+=vertical
 
 let g:fuzzymenu_vim_config = '~/.vimrc_local'
 
-" use vim-plug
-augroup vimplug
-  let data_dir = has('nvim') ? stdpath('data') . '/site' : '~/.vim'
-  if empty(glob(data_dir . '/autoload/plug.vim'))
-    silent execute '!curl -fLo '.data_dir.'/autoload/plug.vim --create-dirs  https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim'
-    autocmd VimEnter * PlugInstall --sync | source $MYVIMRC
+" Bootstrap vim-plug 0.15.0 once. Leave existing installations alone.
+let s:plug_path = (has('nvim') ? stdpath('data') . '/site' : expand('~/.vim')) . '/autoload/plug.vim'
+if !filereadable(s:plug_path)
+  let s:download = s:plug_path . '.tmp.' . getpid()
+  silent call system('curl -fsSL --max-time 30 --create-dirs -o ' . shellescape(s:download) .
+        \ ' https://raw.githubusercontent.com/junegunn/vim-plug/4c4e56b5f7384369927a075804b6a17de7644edd/plug.vim')
+  if v:shell_error || rename(s:download, s:plug_path) != 0
+    call delete(s:download)
+    echohl WarningMsg | echom 'Could not install vim-plug. Starting without plugins.' | echohl None
+    finish
   endif
-augroup end
+endif
 
 call plug#begin('~/.vim/plugged')
 
@@ -111,7 +110,16 @@ Plug 'powerman/vim-plugin-AnsiEsc'
 Plug 'chrisbra/unicode.vim'
 Plug 'mracos/mermaid.vim'
 Plug 'google/vim-jsonnet'
-Plug 'gelguy/wilder.nvim'
+if has('nvim')
+  function! s:UpdateWilder(...) abort
+    let &runtimepath = &runtimepath
+    runtime plugin/rplugin.vim
+    UpdateRemotePlugins
+  endfunction
+  call plug#('gelguy/wilder.nvim', {'do': function('s:UpdateWilder')})
+else
+  Plug 'gelguy/wilder.nvim'
+endif
 Plug 'prisma/vim-prisma'
 
 " colors
@@ -212,6 +220,9 @@ call wilder#set_option('pipeline', [
       \   ),
       \ ])
 
+" Use the language server bundled with the plugin instead of resolving npm on startup.
+let g:copilot_version = v:false
+
 " copilot enable for markdown files
 let g:copilot_filetypes = {
     \ 'markdown': v:true,
@@ -243,7 +254,9 @@ let g:indentLine_fileTypeExclude = ['startify', 'floaterm', 'coc-explorer', 'coc
 autocmd FileType markdown let g:indentLine_enabled=0
 
 " turn on gitblame by default
-autocmd BufEnter * EnableBlameLine
+if has('nvim')
+  autocmd BufEnter * EnableBlameLine
+endif
 
 " install coc extensions
 let g:coc_global_extensions = [
@@ -517,9 +530,8 @@ function! ToggleDiagnostics() abort
   execute 'CocList --height=5 diagnostics --buffer'
 endfunction
 
-augroup coc_nvim
-  " shutdown coc on exit
-  autocmd VimLeavePre * :call coc#rpc#kill() 
+augroup dotfiles_coc_windows
+  autocmd!
   " auto close outline if it's the last window
   autocmd BufEnter * call s:CheckDanglingWindows()
   function! s:CheckDanglingWindows() abort
@@ -548,8 +560,6 @@ function! CocExtClean() abort
   endif
 endfunction
 command! -nargs=0 CocExtClean :call CocExtClean()
-
-autocmd User CocNvimInit call timer_start(250, {-> CocExtClean()})
 
 " it uses the <tab> which copilot uses
 let g:UltiSnipsExpandTrigger="<C-l>"
@@ -701,7 +711,7 @@ function! GetUniqueSessionName()
   let branch = trim(system('git branch --show-current 2>/dev/null'))
   let branch = empty(branch) ? 'no-branch' : '-' . branch
   " get timestamp
-  let timestamp = trim(system('date +-%Y.%m.%d.%H:%M:%S'))
+  let timestamp = strftime('-%Y.%m.%d.%H:%M:%S')
 
 
   return substitute(path . branch . timestamp . '.autosave', '/', '-', 'g')
@@ -709,17 +719,37 @@ endfunction
 
 set sessionoptions=buffers,curdir,folds,help,slash,tabpages,winsize
 
-augroup auto_session
-  autocmd VimLeavePre *             execute 'SSave! ' . GetUniqueSessionName()
-augroup end
-
-" Remove all but recent 20 files by timestamp from a directory pointed to by return value of function g:startify#get_session_path()
-function! CleanupSessionFiles()
-  let path = g:startify#get_session_path()
-  silent call system('cd ' . path . '; ls -tp *.autosave | grep -v "/$" | tail -n +20 | tr "\n" "\0" | xargs -0 rm --')
+function! s:SaveSession() abort
+  let dir = startify#get_session_path()
+  if !isdirectory(dir)
+    call mkdir(dir, 'p', 0700)
+  endif
+  if filewritable(dir) == 2
+    silent call startify#session_save(1, GetUniqueSessionName())
+  endif
 endfunction
 
-execute CleanupSessionFiles()
+augroup dotfiles_auto_session
+  autocmd!
+  autocmd VimLeavePre * call s:SaveSession()
+augroup end
+
+" Keep the 20 newest autosaves. Never run a shell cleanup in the project.
+function! CleanupSessionFiles() abort
+  let dir = startify#get_session_path()
+  if !isdirectory(dir) || filewritable(dir) != 2
+    return
+  endif
+  let files = readdir(dir, 'v:val =~# "[.]autosave$"')
+  call map(files, {_, name -> dir . '/' . name})
+  call filter(files, {_, file -> getftype(file) ==# 'file'})
+  call sort(files, {a, b -> getftime(b) - getftime(a)})
+  for file in files[20:]
+    call delete(file)
+  endfor
+endfunction
+
+call CleanupSessionFiles()
 
 " Load startify on each new tab. Disable this if it causes any issues with
 " other plugins.
@@ -744,8 +774,8 @@ augroup end
 " auto close outline, diagnostics if it's open on session save
 let g:startify_session_before_save = [ 
       \ 'silent! execute "lclose" | execute "cclose"',
-      \ 'silent! call CocAction("hideOutline")', 
-      \ 'silent! MundoHide"' 
+      \ 'if coc#rpc#ready() | silent! call CocAction("hideOutline") | endif',
+      \ 'if exists(":MundoHide") == 2 | execute "MundoHide" | endif'
       \ ]
 
 function! VisualExecWithArgs(cmd, args) range
@@ -1111,8 +1141,8 @@ else
 endif
 
 " mkdir undodir if it doesn't exist
-if !isdirectory(expand($undodir))
-  silent call system('mkdir ' . $undodir)
+if !isdirectory(&undodir)
+  call mkdir(&undodir, 'p', 0700)
 endif
 
 set undofile

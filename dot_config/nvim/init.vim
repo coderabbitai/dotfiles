@@ -3,21 +3,11 @@ let &packpath=&runtimepath
 
 " Note: Plugins are listed in ~/.vimrc
 source ~/.vimrc
+if !exists('g:plugs')
+  finish
+endif
 
 lua << EOF
-
--- update remote plugins to make wilder work
-local UpdatePlugs = vim.api.nvim_create_augroup("UpdateRemotePlugs", {})
-vim.api.nvim_create_autocmd({ "VimEnter", "VimLeave" }, {
-  pattern = "*",
-  group = UpdatePlugs,
-  command = "runtime! plugin/rplugin.vim",
-})
-vim.api.nvim_create_autocmd({ "VimEnter", "VimLeave" }, {
-  pattern = "*",
-  group = UpdatePlugs,
-  command = "silent! UpdateRemotePlugins",
-})
 
 require'nvim-web-devicons'.setup {
  color_icons = true;
