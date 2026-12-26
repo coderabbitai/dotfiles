@@ -210,6 +210,7 @@ compinit -i
             self.assertIn("#{?window_bell_flag,#[fg=#ff5500],}", style)
             self.assertIn("#{?window_bell_flag,#[blink],}", style)
             self.assertIn("#{?window_bell_flag,#[bold],}", style)
+            self.assertIn("#{?window_activity_flag,#[none],}", style)
         finally:
             self.run_command("tmux", "kill-server", check=False)
 
