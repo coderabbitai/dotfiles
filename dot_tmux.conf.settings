@@ -370,9 +370,6 @@ set -g update-environment "DISPLAY SSH_ASKPASS SSH_AUTH_SOCK SSH_AGENT_PID SSH_C
 # 'tmux_conf_theme_status_right' variables.
 
 # Load installed plugins on launch and reload. Keep TPM updates manual.
-tmux_conf_update_plugins_on_launch=false
-tmux_conf_update_plugins_on_reload=false
-tmux_conf_uninstall_plugins_on_reload=false
 
 # /!\ the tpm bindings differ slightly from upstream:
 #   - installing plugins: <prefix> + I

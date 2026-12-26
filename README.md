@@ -29,7 +29,7 @@ chezmoi diff
 chezmoi apply -v
 ```
 
-Please close and reopen the terminal to trigger first time install/updates.
+Open a new terminal after setup to load the updated shell configuration. On an existing machine the installer reuses your GitHub authentication and Git identity when present.
 
 Recommend using `GitHub CLI` for authenticating with GitHub. Run
 `gh auth login`. Alternatively, add
@@ -107,7 +107,9 @@ withdraw a bad release. Upstream commit dates do not count toward the wait.
 On a fresh machine, use the Zinit command to start the cooldown before setting
 up the interactive shell. The shell uses Zsh's built-in vi keys until a
 cooled-down zsh-vi-mode release is installed. Other installed Zinit plugins
-and Neovim extensions stay at their current versions. The workstation setup script
+and Neovim extensions stay at their current versions. New managed Vim, Zinit,
+and tmux plugin installs use the revisions recorded in the dotfiles. Existing
+plugin checkouts stay in place through routine updates. The workstation setup script
 `~/sw/bin/sync_brews.sh` remains an explicit way to install other dependencies.
 
 ## zshrc
@@ -177,6 +179,9 @@ by adding them to `$HOME/.vimrc_plugins`.
 Several `colorschemes` are bundled and `gruvbox` is chosen by default. You can
 override `colorscheme` by providing `let colorscheme = <colorscheme>` in your
 `.vimrc_local` file.
+
+Neovim highlights with installed Treesitter parsers. Install additional
+languages explicitly with `:TSInstall`.
 
 See `.vimrc` file for available `colorschemes`. Also see
 `~/.config/nvim/init.vim` for Neovim specific settings.

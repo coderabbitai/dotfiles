@@ -168,6 +168,10 @@ function preexec() {
 
 function zshexit() {
   [[ -n "$_gh_status_file" ]] && rm -f -- "$_gh_status_file"
+  if [[ -n "$_welcome_status_dir" ]]; then
+    rm -f -- "$_welcome_status_dir"/{pending,ready}
+    rmdir -- "$_welcome_status_dir" 2>/dev/null
+  fi
   figlet -w 80 CodeRabbit zsh
   cowsay -d "zsh exiting... see you later..."
 }
@@ -297,17 +301,17 @@ function configure_yazpt {
 }
 
 if (( $+functions[zinit] )); then
-zinit ice wait'!0' atload'source "$yazpt_default_preset_file"; \
+zinit ice ver"8635728114b040ea285d12f335c1ba7271c1fb28" wait'!0' atload'source "$yazpt_default_preset_file"; \
   configure_yazpt;yazpt_precmd' nocd lucid
 zinit light jakshin/yazpt
 
 # install git-extras via zinit instead of brew
 zinit lucid wait'0a' for \
-as"program" pick"$ZPFX/bin/git-*" src"etc/git-extras-completion.zsh" make"PREFIX=$ZPFX" tj/git-extras
+ver"02915d1d2a71e245db12dfcc5035c1477bfa3b62" as"program" pick"$ZPFX/bin/git-*" src"etc/git-extras-completion.zsh" make"PREFIX=$ZPFX" tj/git-extras
 
 
 # install direnv via zinit instead of brew
-zinit from"gh-r" as"program" mv"direnv* -> direnv" \
+zinit ver"v2.38.2" from"gh-r" as"program" mv"direnv* -> direnv" \
     atclone'./direnv hook zsh > zhook.zsh' atpull'%atclone' \
     pick"direnv" src="zhook.zsh" for \
         direnv/direnv
@@ -316,8 +320,9 @@ zinit from"gh-r" as"program" mv"direnv* -> direnv" \
 # zinit light zdharma-continuum/zbrowse # use '^B' to open zbrowse
 # zinit wait lucid for zdharma-continuum/zinit-console
 
-zinit snippet OMZ::lib/key-bindings.zsh
+load_omz_snippet key-bindings.zsh
 
+zinit ice ver"5f3d129864ee4505043d88c3486224f1d75b692e"
 zinit light MichaelAquilina/zsh-you-should-use
 
 # install brew's completions except for git
@@ -335,7 +340,7 @@ zinit id-as='brew-completions' wait as='completion' lucid \
     enable-fzf-tab' \
   atload='fpath=( ${(u)fpath[@]:#$(brew --prefix)/share/zsh/site-functions/*} ); \
       fpath+=( $ZPFX/brew_comps_others )' \
-  atpull='%atclone' nocompile run-atpull for \
+  atpull='%atclone' nocompile run-atpull ver"729a2408fb129bcda7e8a21ae7bf349fe295b634" for \
           zdharma-continuum/null
 
 zinit id-as='system-completions' wait as='completion' lucid \
@@ -347,7 +352,7 @@ zinit id-as='system-completions' wait as='completion' lucid \
     enable-fzf-tab' \
   atload='fpath=( ${(u)fpath[@]:#$(brew --prefix)/share/zsh/functions/*} ); \
     fpath+=( $ZPFX/zsh_comps )' \
-  atpull="%atclone" nocompile run-atpull for \
+  atpull="%atclone" nocompile run-atpull ver"729a2408fb129bcda7e8a21ae7bf349fe295b634" for \
        zdharma-continuum/null
 
 zinit id-as='fn-completions' wait as='completion' lucid \
@@ -356,17 +361,21 @@ zinit id-as='fn-completions' wait as='completion' lucid \
     zinit cclear; \
     enable-fzf-tab' \
   atload='fpath=( ${(u)fpath[@]:#$HOME/.completions/*} )' \
-  atpull="%atclone" nocompile run-atpull for \
+  atpull="%atclone" nocompile run-atpull ver"729a2408fb129bcda7e8a21ae7bf349fe295b634" for \
        zdharma-continuum/null
 
 
 zinit ice wait as'completion' lucid
-zinit snippet https://github.com/sainnhe/zsh-completions/blob/master/src/custom/_fzf
+if [[ -r "${ZINIT[SNIPPETS_DIR]}/https--github.com--sainnhe--zsh-completions--blob--master--src--custom/_fzf/_fzf" ]]; then
+  zinit snippet https://github.com/sainnhe/zsh-completions/blob/master/src/custom/_fzf
+else
+  zinit snippet https://raw.githubusercontent.com/sainnhe/zsh-completions/da16b42dbf69dea02e8cdc5d76018b2b4938d9b3/src/custom/_fzf
+fi
 
 #zinit ice wait'0' lucid
 #zinit light sainnhe/zsh-completions
 
-zinit ice wait blockf atpull'zinit creinstall -q .' lucid
+zinit ice ver"b5e8e0a22deb05a807bb8655aef809a29f3cffed" wait blockf atpull'zinit creinstall -q .' lucid
 zinit light zsh-users/zsh-completions
 fi
 
@@ -398,6 +407,7 @@ zvm_after_init() {
   zicdreplay
 
   # fzf-tab needs to be loaded after compinit, but before fast-syntax-highlighting
+  zinit ice ver"24105b15714bfec37989ed5c5b6e60f572253019"
   zinit light Aloxaf/fzf-tab
   # use tmux popups in case we are in tmux
   if [ -n "$TMUX" ]; then
@@ -502,9 +512,9 @@ zvm_after_init() {
   # these should be the last zinit plugins
   FAST_WORK_DIR=~/.config/fsh
   zinit wait lucid light-mode for \
-      zdharma-continuum/fast-syntax-highlighting \
+      ver"4672ad5dd9ad68a7effc1476d65afb7c584ce2b3" zdharma-continuum/fast-syntax-highlighting \
     atload"_zsh_autosuggest_start" \
-      zsh-users/zsh-autosuggestions
+      ver"85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5" zsh-users/zsh-autosuggestions
 } # end zvm_after_init
 
 # Load the checkout installed by the stable release updater.
@@ -628,9 +638,25 @@ fi
 if $ASCII_WELCOME_ENABLED; then
   # print a random cowsay using fortune using only *.cow files located at $(brew --prefix)/share/cows
   fortune | cowsay -f $(find $(brew --prefix)/share/cowsay/cows/ -name "*.cow" | shuf -n 1)
-  (WTTR_PARAMS=1 timeout 2 ~/sw/bin/wttr.sh ;\
-    echo; echo -e "${CYAN_BRIGHT}  ==================================  GitHub Status ================================== ${RESET}"; echo;
-    timeout 2 gh status --org coderabbitai) 2&>/dev/null
+  # Welcome status can take seconds on a slow network. Display it when ready.
+  _welcome_status_dir=$(mktemp -d "${TMPDIR:-/tmp}/zsh-welcome.XXXXXXXX")
+  if [[ -n "$_welcome_status_dir" ]]; then
+    (
+      { WTTR_PARAMS=1 timeout 2 ~/sw/bin/wttr.sh
+        print
+        timeout 2 gh status --org coderabbitai
+      } > "$_welcome_status_dir/pending"
+      command mv -- "$_welcome_status_dir/pending" "$_welcome_status_dir/ready"
+    ) </dev/null 2>/dev/null &!
+    function show_welcome_status() {
+      [[ -r "$_welcome_status_dir/ready" ]] || return 0
+      print -r -- "$(<"$_welcome_status_dir/ready")"
+      autoload -Uz add-zsh-hook
+      add-zsh-hook -d precmd show_welcome_status
+    }
+    autoload -Uz add-zsh-hook
+    add-zsh-hook precmd show_welcome_status
+  fi
 fi
 
 unset ASCII_WELCOME_ENABLED

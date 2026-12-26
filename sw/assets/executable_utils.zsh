@@ -107,6 +107,7 @@ fi
 [[ -r "$HOME/.local/share/zinit/zinit.git/zinit.zsh" ]] || return 0
 source "$HOME/.local/share/zinit/zinit.git/zinit.zsh" || return 1
 
+zinit ice ver"9c1dac81a48ec85d742ebf236172b4d92aab2f3f"
 zinit light marzocchi/zsh-notify
 zstyle ':notify:*' check-focus no
 zstyle ':notify:*' error-icon "$HOME/sw/assets/lose.png"
@@ -183,9 +184,10 @@ function term-notify() {
 
 # check if $ZINIT_TURBO is true
 if $ZINIT_TURBO; then
-  zinit ice wait'0' lucid atload'export PATH="$PATH:$(dirname $FORGIT)"'
+  zinit ice ver"af6c459f3f2b2a72372ea6c2044b91e45c893573" wait'0' lucid atload'export PATH="$PATH:$(dirname $FORGIT)"'
   zinit light wfxr/forgit
 else
+  zinit ice ver"af6c459f3f2b2a72372ea6c2044b91e45c893573"
   zinit light wfxr/forgit
   export PATH="$PATH:$(dirname $FORGIT)"
 fi
@@ -194,4 +196,13 @@ if [[ $OSTYPE == 'linux'* ]]; then
   export FORGIT_COPY_CMD='xclip -selection clipboard'
 fi
 
-zinit snippet OMZ::lib/history.zsh
+function load_omz_snippet() {
+  local name=$1
+  if [[ -r "${ZINIT[SNIPPETS_DIR]}/OMZ::lib/$name/$name" ]]; then
+    zinit snippet "OMZ::lib/$name"
+  else
+    zinit snippet "https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/85eb471f60886ff4344dc7ede65b247640ccb287/lib/$name"
+  fi
+}
+
+load_omz_snippet history.zsh
