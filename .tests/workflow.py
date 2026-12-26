@@ -195,12 +195,17 @@ compinit -i
 typeset -gA ZINIT=(
     HOME_DIR "$HOME/.local/share/zinit"
     COMPLETIONS_DIR "$HOME/.local/share/zinit/completions"
+    PLUGINS_DIR "$HOME/.local/share/zinit/plugins"
 )
 fpath=("$ZINIT[COMPLETIONS_DIR]" "$fpath[@]")
 function zinit() { :; }
-function zicompinit() { autoload -Uz compinit; compinit -i; }
+function zicompinit() { (( ++fixture_compinits )); autoload -Uz compinit; compinit -i; }
 function zicdreplay() { :; }
 """)
+        (zinit_home / "plugins/zsh-users---zsh-completions/src").mkdir(parents=True)
+        late = self.home / "late-completions"
+        late.mkdir()
+        (late / "_late").write_text("#compdef late\n")
         retired = self.home / "Cellar/zsh/5.9.2/share/zsh/functions"
         (completions / "_setup").symlink_to(retired / "_setup")
         (completions / "_external").symlink_to(self.home / "external/_external")
@@ -210,8 +215,18 @@ function zicdreplay() { :; }
         (completions / "_fixture").symlink_to(installed / "_fixture")
         with self.terminal() as (master, proc):
             self.read_terminal_until(master, b"\x1b[?2004h")
-            os.write(master, b'print -r -- "core=${+functions[_setup]} custom=${_comps[fixture]}"; exit 0\n')
-            self.read_terminal_until(master, b"\r\ncore=1 custom=_fixture")
+            os.write(
+                master,
+                b'print -r -- "core=${+functions[_setup]} custom=${_comps[fixture]}"; '
+                b'function _yazpt_preset_completion() { :; }; '
+                b'compdef _yazpt_preset_completion yazpt_load_preset; '
+                b'_dotfiles_refresh_completions; '
+                b'[[ "$fixture_compinits:${_comps[yazpt_load_preset]}" == 1:_yazpt_preset_completion ]] || exit 91; '
+                b'_dotfiles_zsh_completions="$HOME/late-completions"; _dotfiles_refresh_completions; '
+                b'print -r -- "$fixture_compinits:${_comps[yazpt_load_preset]}:${_comps[late]}"; exit 0\n',
+            )
+            output = self.read_terminal_until(master, b"\r\n2:_yazpt_preset_completion:_late")
+            self.assertIn(b"\r\ncore=1 custom=_fixture", output)
             self.assertEqual(proc.wait(timeout=3), 0)
         self.assertFalse((completions / "_setup").is_symlink())
         self.assertTrue((completions / "_fixture").is_symlink())

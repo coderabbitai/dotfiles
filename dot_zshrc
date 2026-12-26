@@ -357,12 +357,24 @@ function _dotfiles_init_completions() {
   else
     compinit -i
   fi
+  # The SDK completion script starts compinit itself if compdef is missing.
+  local sdk_completion="$HOMEBREW_PREFIX/share/google-cloud-sdk/completion.zsh.inc"
+  if [[ $OSTYPE == darwin* && -r "$sdk_completion" ]] && (( $+functions[compdef] )); then
+    source "$sdk_completion"
+  fi
 }
 
 function _dotfiles_refresh_completions() {
+  [[ -d ${_dotfiles_zsh_completions:-} ]] || return 0
+  (( ! ${fpath[(Ie)$_dotfiles_zsh_completions]} )) || return 0
   _dotfiles_add_completion_paths
   _dotfiles_init_completions
-  (( $+functions[enable-fzf-tab] )) && enable-fzf-tab
+  if (( $+functions[_yazpt_preset_completion] )); then
+    compdef _yazpt_preset_completion yazpt_load_preset yazpt_make_preset
+  fi
+  if (( $+functions[enable-fzf-tab] )); then
+    enable-fzf-tab
+  fi
 }
 
 # See - https://github.com/jeffreytse/zsh-vi-mode#execute-extra-commands
@@ -370,11 +382,6 @@ zvm_after_init() {
   (( $+functions[zinit] )) && _dotfiles_prune_retired_brew_completions
   _dotfiles_add_completion_paths
   _dotfiles_init_completions
-  # The SDK completion script starts compinit itself if compdef is missing.
-  local sdk_completion="$HOMEBREW_PREFIX/share/google-cloud-sdk/completion.zsh.inc"
-  if [[ $OSTYPE == darwin* && -r "$sdk_completion" ]] && (( $+functions[compdef] )); then
-    source "$sdk_completion"
-  fi
   load_fzf_bindings
   (( $+functions[zinit] )) || return 0
 
@@ -521,6 +528,9 @@ fi
 _dotfiles_prompt_layout=$PROMPT_LAYOUT
 # source .zshrc_local if it exists
 if [ -f ~/.zshrc_local ]; then
+  if (( ! $+functions[compdef] && $+functions[zicompdef] )); then
+    functions[compdef]='zicompdef "$@"'
+  fi
   source ~/.zshrc_local
 fi
 
