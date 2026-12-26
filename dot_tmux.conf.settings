@@ -491,7 +491,7 @@ TMUX_FZF_MENU=\
 " Directory Navigator (broot)\nwin_split -b -h 'br'\n"\
 "󰋖 Cheatsheets Browser (navi)\nwin_split 'navi'\n"\
 "󰋖 Man Pages Browser (batman)\nwin_split 'batman'\n"\
-"ﮮ Pull Dotfiles for Review\nwin_split -a 'autoupdate.zsh --force'\n"\
+"ﮮ Update Managed Dotfiles\nwin_split -a 'autoupdate.zsh --force'\n"\
 "󱂬 Start Personal Dotfiles Editing Session (join in a new terminal)\nsmug start dotfiles-personal\n"\
 "󱂬 Start CodeRabbit Dotfiles Editing Session (join in a new terminal)\nsmug start dotfiles\n"\
 "󰖙 Weather\nwin_split 'spinner -w 600 -c wttr.sh'\n"\

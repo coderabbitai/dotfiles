@@ -78,10 +78,9 @@ private packages by adding them to: `$HOME/.brew_local`
 
 ## Updates
 
-Opening a shell does not run the dotfiles updater. Run `autoupdate.zsh --force`
-to pull managed dotfiles for review. The flag is retained for existing
-shortcuts. Review with `chezmoi diff`, then apply the changes you approve
-with `chezmoi apply --interactive`.
+Automatic updates are off by default. Run `autoupdate.zsh --force` to pull
+and apply managed dotfiles. The flag is retained for existing shortcuts.
+Chezmoi still handles conflicts with local edits normally.
 
 Dependency maintenance is separate. Review upstream changes before manually
 running `zinit self-update`, updating a specific Zinit plugin, or using
