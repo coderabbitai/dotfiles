@@ -285,7 +285,7 @@ function zicdreplay() { :; }
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("fixture binding load failed", result.stderr)
-        self.assertFalse(self.trace.exists())
+        self.assertEqual(self.trace.read_text(), "plugins\n")
 
     def test_notification_prefilter_is_specific_to_the_selected_notifier(self):
         assets = "sw/assets/zsh-notify"

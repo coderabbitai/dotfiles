@@ -305,14 +305,8 @@ function load_fzf_bindings() {
   if [[ -r ~/.fzf.zsh ]]; then
     source ~/.fzf.zsh
   elif (( $+commands[fzf] )); then
-    local shell_dir=${commands[fzf]:A:h:h}/shell
-    if [[ -r "$shell_dir/key-bindings.zsh" && -r "$shell_dir/completion.zsh" ]]; then
-      source "$shell_dir/key-bindings.zsh"
-      source "$shell_dir/completion.zsh"
-    else
-      local bindings
-      bindings=$(fzf --zsh 2>/dev/null) && eval "$bindings"
-    fi
+    local bindings
+    bindings=$(fzf --zsh 2>/dev/null) && eval "$bindings"
   fi
 }
 
