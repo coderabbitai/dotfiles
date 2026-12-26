@@ -33,12 +33,12 @@ if [[ "${1-}" == --upgrade-only ]]; then
 fi
 
 # Full setup is explicit. The updater never runs bundle or the tooling installer.
-setopt errexit
 typeset -a PACKAGES CASKS
 # Older personal configs can still add packages or run their own explicit setup.
 if [[ -r "$HOME/.brew_local" ]]; then
   source "$HOME/.brew_local"
 fi
+setopt errexit
 brewfile="$HOME/sw/assets/workstation/Brewfile"
 brew update
 export HOMEBREW_NO_AUTO_UPDATE=1
@@ -50,10 +50,10 @@ trust_configured_brews
 brew bundle install --no-upgrade --file="$brewfile"
 
 if (( ${#PACKAGES} )); then
-  brew install --formula "${PACKAGES[@]}"
+  HOMEBREW_NO_INSTALL_UPGRADE=1 brew install --formula "${PACKAGES[@]}"
 fi
 if [[ "$OSTYPE" == darwin* ]] && (( ${#CASKS} )); then
-  brew install --cask "${CASKS[@]}"
+  HOMEBREW_NO_INSTALL_UPGRADE=1 brew install --cask "${CASKS[@]}"
 fi
 
 "$HOME/sw/assets/workstation/install-tools.sh"

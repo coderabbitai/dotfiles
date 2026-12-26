@@ -5,6 +5,7 @@ import pty
 import select
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -186,13 +187,17 @@ class WorkflowTest(unittest.TestCase):
             "sw/assets/workstation/neovim-python.requirements",
             "sw/assets/workstation/neovim-python.requirements",
         )
-        (self.home / ".brew_local").write_text('PACKAGES+=( fixture-formula )\n')
+        (self.home / ".brew_local").write_text(
+            'PACKAGES+=( fixture-formula )\n'
+            '[[ "$OSTYPE" == darwin* ]] && CASKS+=( fixture-cask )\n'
+        )
         self.stub("brew", r"""
 printf "brew %s
 " "$*" >> "$TRACE"
 case "$1 $2" in
   'bundle list'|'tap ') printf '%s
 ' anomalyco/tap hashicorp/tap ;;
+  'install --formula'|'install --cask') test "$HOMEBREW_NO_INSTALL_UPGRADE" = 1 ;;
 esac
 """)
         for name in ("go", "npm", "pipx"):
@@ -214,6 +219,10 @@ chmod +x "$3/bin/python"
         calls = self.trace.read_text()
         self.assertLess(calls.index("brew trust --formula hashicorp/tap/terraform"), calls.index("brew bundle install --no-upgrade"))
         self.assertIn("brew install --formula fixture-formula", calls)
+        if sys.platform == "darwin":
+            self.assertIn("brew install --cask fixture-cask", calls)
+        else:
+            self.assertNotIn("brew install --cask", calls)
         self.assertIn("pipx install --force pre-commit==", calls)
         self.assertIn("venv Python -m pip install", calls)
         self.assertNotIn("brew upgrade", calls)
