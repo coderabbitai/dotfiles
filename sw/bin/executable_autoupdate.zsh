@@ -8,6 +8,11 @@ case "${1-}:$#" in
     exit 2 ;;
 esac
 
+# Preserve the existing one-command update for the trusted dotfiles source.
+if [[ "$1" == --force ]]; then
+  exec chezmoi --force update -v
+fi
+
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/coderabbit-dotfiles"
 umask 077
 mkdir -p -- "$state_dir" || exit 1
@@ -36,30 +41,6 @@ cooldown_elapsed() {
     return 1
   fi
 }
-
-if [[ "$1" == --force ]]; then
-  checkout=$(chezmoi source-path) || exit 1
-  [[ "$(git -C "$checkout" symbolic-ref --quiet --short HEAD)" == master ]] || {
-    print -u2 'Dotfiles updates require the master branch in the Chezmoi source checkout.'
-    exit 1
-  }
-  changes=$(git -C "$checkout" status --porcelain) || exit 1
-  [[ -z "$changes" ]] || { print -u2 'Chezmoi source checkout has local changes.'; exit 1; }
-  git -C "$checkout" fetch --no-tags origin refs/heads/master:refs/remotes/origin/master || exit 1
-  candidate=$(git -C "$checkout" rev-parse --verify refs/remotes/origin/master) || exit 1
-  installed=$(git -C "$checkout" rev-parse HEAD) || exit 1
-  if [[ "$candidate" == "$installed" && ! -f "$state_dir/dotfiles" ]]; then
-    print 'Managed dotfiles are current.'
-    exit 0
-  fi
-  git -C "$checkout" merge-base --is-ancestor "$installed" "$candidate" || exit 1
-  cooldown_elapsed dotfiles "$candidate"
-  case $? in 1) exit 0 ;; 2) exit 1 ;; esac
-  git -C "$checkout" merge --ff-only "$candidate" || exit 1
-  chezmoi apply -v || exit 1
-  rm -f -- "$state_dir/dotfiles"
-  exit $?
-fi
 
 case "$1" in
   --zinit)

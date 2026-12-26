@@ -79,12 +79,12 @@ private packages by adding them to: `$HOME/.brew_local`
 ## Updates
 
 Automatic updates are off by default. Run `~/sw/bin/autoupdate.zsh --force`
-to check for new managed dotfiles. Use `~/sw/bin/autoupdate.zsh --zinit`
+to pull and apply managed dotfiles directly. Use `~/sw/bin/autoupdate.zsh --zinit`
 or `~/sw/bin/autoupdate.zsh --vi-mode` to check the stable release published
 by each project. Run the same command again after the cooldown to apply
 the update.
 
-Each candidate commit must have been visible to this machine for 14 days.
+Each third-party release commit must have been visible to this machine for 14 days.
 Changing the candidate restarts the wait. This gives upstream time to
 withdraw a bad release. Upstream commit dates do not count toward the wait.
 
