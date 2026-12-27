@@ -1,6 +1,6 @@
 if (( $+commands[eza] )); then
-  alias ls='eza --links --git --group --changed --time-style long-iso --icons'
-  alias tree='eza --tree --links --git --group --changed --time-style long-iso --icons'
+  alias ls='eza --links --git --group --changed --time-style long-iso --icons=always'
+  alias tree='eza --tree --links --git --group --changed --time-style long-iso --icons=always'
 fi
 
 # Homebrew stuffs
