@@ -549,7 +549,7 @@ esac
         for name in ("go", "npm", "pipx"):
             self.stub(name, 'printf "%s %s\\n" "$0" "$*" >> "$TRACE"')
         self.stub("gh", 'printf "gh %s\\n" "$*" >> "$TRACE"; [ "$2" != list ] || printf "gh dash dlvhdr/gh-dash v4.25.2\\n"')
-        self.stub("navi", 'printf "%s\\n" "$HOME/cheats"')
+        self.stub("navi", 'echo "navi cheats" >> "$TRACE"; printf "%s\\n" "$HOME/cheats"')
         (self.home / "cheats/denisidoro__cheats").mkdir(parents=True)
         self.stub("python3", r"""
 test "$1 $2" = '-m venv'
@@ -572,6 +572,7 @@ chmod +x "$3/bin/python"
         self.assertIn("pipx install --force pre-commit==", calls)
         self.assertIn("venv Python -m pip install", calls)
         self.assertIn("editor provisioned", calls)
+        self.assertLess(calls.index("navi cheats"), calls.index("editor provisioned"))
         self.assertNotIn("brew upgrade", calls)
         self.assertNotIn("gh extension install", calls)
 

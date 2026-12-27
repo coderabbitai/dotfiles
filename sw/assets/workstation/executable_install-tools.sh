@@ -24,7 +24,6 @@ done < "$setup_dir/tools.versions"
 python_env="${XDG_DATA_HOME:-$HOME/.local/share}/coderabbit-dotfiles/neovim-python"
 python3 -m venv "$python_env"
 "$python_env/bin/python" -m pip install --disable-pip-version-check -r "$setup_dir/neovim-python.requirements"
-"$setup_dir/setup-editor.sh"
 
 # Seed the existing tmux cheat-sheet shortcut on a fresh installation.
 cheats_dir=$(navi info cheats-path)
@@ -43,3 +42,5 @@ if [[ ! -e "$cheats_repo" && ! -L "$cheats_repo" ]]; then
   git -C "$staging" -c core.hooksPath=/dev/null checkout -q --detach FETCH_HEAD
   mv -n "$staging" "$cheats_repo"
 fi
+
+"$setup_dir/setup-editor.sh"
