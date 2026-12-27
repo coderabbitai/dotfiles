@@ -62,7 +62,8 @@ let g:fuzzymenu_vim_config = '~/.vimrc_local'
 let s:plug_path = (has('nvim') ? stdpath('data') . '/site' : expand('~/.vim')) . '/autoload/plug.vim'
 if !filereadable(s:plug_path)
   if !get(g:, 'dotfiles_provision_editor', 0)
-    echohl WarningMsg | echom 'Starting without plugins. Run ~/sw/assets/workstation/setup-editor.sh to install them.' | echohl None
+    let s:setup_command = '~/sw/assets/workstation/setup-editor.sh' . (has('nvim') ? '' : ' vim')
+    echohl WarningMsg | echom 'Starting without plugins. Run ' . s:setup_command . ' to install them.' | echohl None
     if filereadable(expand('~/.vimrc_local'))
       source ~/.vimrc_local
     endif

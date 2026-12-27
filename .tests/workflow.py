@@ -481,8 +481,9 @@ _dotfiles_enable_async_git_prompt
         self.copy("dot_vimrc", ".vimrc")
         self.copy("dot_config/nvim/init.vim", ".config/nvim/init.vim")
         self.stub("curl", 'printf "%s\n" "curl attempted" >> "$TRACE"; exit 28')
-        result = self.run_command(shutil.which("vim"), "-Nu", str(self.home / ".vimrc"), "-n", "-i", "NONE", "-es", "+qa!")
+        result = self.run_command(shutil.which("vim"), "-Nu", str(self.home / ".vimrc"), "-n", "-i", "NONE", "-es", "-V1", "+qa!")
         self.assertEqual(result.returncode, 0)
+        self.assertIn("setup-editor.sh vim to install them", result.stderr)
         result = self.run_command(shutil.which("nvim"), "--headless", "-n", "-i", "NONE", "+qa!")
         self.assertIn("Starting without plugins", result.stderr)
         self.assertNotIn("Error in", result.stderr)
@@ -532,7 +533,7 @@ _dotfiles_enable_async_git_prompt
             "sw/assets/workstation/neovim-python.requirements",
         )
         self.copy("sw/assets/workstation/executable_setup-editor.sh", "sw/assets/workstation/setup-editor.sh", executable=True)
-        self.stub("nvim", 'printf "%s\n" "editor provisioned" >> "$TRACE"')
+        self.stub("nvim", 'printf "%s\n" "editor provisioned" >> "$TRACE"; exit "${EDITOR_STATUS:-0}"')
         (self.home / ".brew_local").write_text(
             'PACKAGES+=( fixture-formula )\n'
             '[[ "$OSTYPE" == darwin* ]] && CASKS+=( fixture-cask )\n'
@@ -549,7 +550,7 @@ esac
         for name in ("go", "npm", "pipx"):
             self.stub(name, 'printf "%s %s\\n" "$0" "$*" >> "$TRACE"')
         self.stub("gh", 'printf "gh %s\\n" "$*" >> "$TRACE"; [ "$2" != list ] || printf "gh dash dlvhdr/gh-dash v4.25.2\\n"')
-        self.stub("navi", 'echo "navi cheats" >> "$TRACE"; printf "%s\\n" "$HOME/cheats"')
+        self.stub("navi", 'echo "navi cheats" >> "$TRACE"; printf "%s\\n" "$HOME/cheats"; exit "${NAVI_STATUS:-0}"')
         (self.home / "cheats/denisidoro__cheats").mkdir(parents=True)
         self.stub("python3", r"""
 test "$1 $2" = '-m venv'
@@ -572,9 +573,21 @@ chmod +x "$3/bin/python"
         self.assertIn("pipx install --force pre-commit==", calls)
         self.assertIn("venv Python -m pip install", calls)
         self.assertIn("editor provisioned", calls)
-        self.assertLess(calls.index("navi cheats"), calls.index("editor provisioned"))
+        self.assertIn("navi cheats", calls)
         self.assertNotIn("brew upgrade", calls)
         self.assertNotIn("gh extension install", calls)
+
+        for failed_step, code in [("EDITOR_STATUS", 13), ("NAVI_STATUS", 14)]:
+            with self.subTest(failed_step=failed_step):
+                self.env[failed_step] = str(code)
+                self.trace.unlink()
+                result = self.run_command(
+                    shutil.which("zsh"), "-f", ROOT / "sw/bin/executable_sync_brews.sh", check=False,
+                )
+                self.assertEqual(result.returncode, code)
+                self.assertIn("editor provisioned", self.trace.read_text())
+                self.assertIn("navi cheats", self.trace.read_text())
+                del self.env[failed_step]
 
     def test_repo_sync_preserves_local_work_and_ignores_hooks(self):
         parent = self.home / "work repos"
