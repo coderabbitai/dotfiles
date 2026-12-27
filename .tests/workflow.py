@@ -118,6 +118,12 @@ class WorkflowTest(unittest.TestCase):
             ("sw/assets/executable_insults.zsh", "sw/assets/insults.zsh"),
             ("sw/assets/zsh_cnf.zsh", "sw/assets/zsh_cnf.zsh"),
             ("sw/assets/zsh-prompt.zsh", "sw/assets/zsh-prompt.zsh"),
+            ("sw/assets/zsh-notify/notify.plugin.zsh", "sw/assets/zsh-notify/notify.plugin.zsh"),
+            ("sw/assets/zsh-notify/applescript/functions", "sw/assets/zsh-notify/applescript/functions"),
+            ("sw/assets/zsh-notify/xdotool/functions", "sw/assets/zsh-notify/xdotool/functions"),
+            ("sw/assets/zsh-snippets/oh-my-zsh/history.zsh", "sw/assets/zsh-snippets/oh-my-zsh/history.zsh"),
+            ("sw/assets/zsh-snippets/oh-my-zsh/key-bindings.zsh", "sw/assets/zsh-snippets/oh-my-zsh/key-bindings.zsh"),
+            ("sw/assets/zsh-snippets/fzf/_fzf", "sw/assets/zsh-snippets/fzf/_fzf"),
         ]:
             self.copy(source, target)
         # Avoid relying on the host terminal or process ancestry.
@@ -129,10 +135,48 @@ class WorkflowTest(unittest.TestCase):
         self.shell_fixture()
         self.stub("autoupdate.zsh", 'printf "%s %s\n" "$1" "$SYSTEM_UPDATE_DAYS" >> "$TRACE"')
         (self.home / ".zshrc_local").write_text("SYSTEM_UPDATE_DAYS=14\nAUTO_CLEAR_CACHES=true\n")
-        out = self.interact(b"print -r READY-${TERMINAL}; sleep 1; exit\n")
-        self.assertIn("\r\nREADY-ghostty", out)
+        out = self.interact(b"print -r READY-${TERMINAL}-${+functions[term-notify]}; sleep 1; exit\n")
+        self.assertIn("\r\nREADY-ghostty-1", out)
         self.assertNotIn("command not found", out)
+        self.assertNotIn("unsupported environment", out)
         self.assertEqual(self.trace.read_text(), "--auto 14\n")
+
+    def test_shell_refreshes_tmux_environment_only_when_it_changes(self):
+        self.shell_fixture()
+        marker = self.home / "socket,name.coderabbit-env"
+        marker.write_text("123 first\n")
+        self.env["TMUX"] = f"{self.home}/socket,name,123,0"
+        self.env["MARKER"] = str(marker)
+        self.stub("tmux", """test "$1" = show-environment || exit 97
+          echo call >> "$TRACE"
+          if test "$(cat "$MARKER")" = '123 first'; then
+            printf '%s\n' 'SSH_AUTH_SOCK=/tmp/first socket' 'DO_NOT_IMPORT=bad'
+          else
+            printf '%s\n' '-SSH_AUTH_SOCK' 'DISPLAY=:42'
+          fi""")
+        out = self.interact(
+            b'[[ $SSH_AUTH_SOCK == "/tmp/first socket" && -z $DO_NOT_IMPORT ]] || exit 91\n'
+            b'print "123 second" > "$MARKER"\n'
+            b'[[ ! -v SSH_AUTH_SOCK && $DISPLAY == :42 ]] || exit 92\n'
+            b'print "456 stale" > "$MARKER"\n'
+            b'true\n'
+            b'true\n'
+            b'exit 0\n'
+        )
+        self.assertNotIn("command not found", out)
+        self.assertEqual(self.trace.read_text(), "call\n" * 5)
+
+    def test_notification_fallback_omits_command_arguments(self):
+        self.shell_fixture()
+        self.stub("tput", "exit 0")
+        result = self.run_command("zsh", "-f", "-c", r"""
+source "$HOME/sw/assets/utils.zsh"
+function zsh-notify() { print -r -- "$1 $(<&0)"; }
+term-notify success 4 <<<'go test --token=fixture'
+function zinit() { :; }
+term-notify success 4 <<<'go test --shard=2'
+""")
+        self.assertEqual(result.stdout, "success Command finished\nsuccess go test --shard=2\n")
 
     def test_correction_command_loads_once_on_first_use(self):
         prompt = self.copy("sw/assets/zsh-prompt.zsh", "sw/assets/zsh-prompt.zsh")
@@ -210,6 +254,7 @@ function zicdreplay() { :; }
         retired = self.home / "Cellar/zsh/5.9.2/share/zsh/functions"
         (completions / "_setup").symlink_to(retired / "_setup")
         (completions / "_external").symlink_to(self.home / "external/_external")
+        (completions / "_fzf").write_text("#compdef fzf\nprint legacy\n")
         installed = self.home / "Cellar/zsh/current/share/zsh/functions"
         installed.mkdir(parents=True)
         (installed / "_fixture").write_text("#compdef fixture\n")
@@ -219,6 +264,8 @@ function zicdreplay() { :; }
             os.write(
                 master,
                 b'print -r -- "core=${+functions[_setup]} custom=${_comps[fixture]}"; '
+                b'fixture_fzf="$HOME/sw/assets/zsh-snippets/fzf"; fixture_cache="$ZINIT[COMPLETIONS_DIR]"; '
+                b'(( ${fpath[(Ie)$fixture_fzf]} && ${fpath[(Ie)$fixture_fzf]} < ${fpath[(Ie)$fixture_cache]} )) || exit 90; '
                 b'function _yazpt_preset_completion() { :; }; '
                 b'compdef _yazpt_preset_completion yazpt_load_preset; '
                 b'_dotfiles_refresh_completions; '
@@ -237,6 +284,7 @@ function zicdreplay() { :; }
     def test_tmux_loads_vi_bindings_and_theme_with_custom_styles(self):
         config = self.copy("dot_tmux.conf", ".tmux.conf")
         self.copy("dot_tmux.conf.settings", ".tmux.conf.settings")
+        self.copy("sw/assets/executable_tmux-env-changed.sh", "sw/assets/tmux-env-changed.sh", executable=True)
         (self.bin / "tmux").symlink_to(shutil.which("tmux"))
         plugin = self.home / ".tmux/plugins/tpm/tpm"
         plugin.parent.mkdir(parents=True)
@@ -252,8 +300,38 @@ function zicdreplay() { :; }
             'tmux_conf_theme_window_status_bell_fg="#ff5500"\n'
             'tmux_conf_theme_window_status_bell_attr="blink,bold"\n'
         )
+        def wait_for_generation(marker, previous=None):
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                if marker.exists():
+                    generation = marker.read_text()
+                    if generation and generation != previous:
+                        return generation
+                time.sleep(0.02)
+            self.fail("tmux did not publish an environment generation")
+
         try:
-            self.run_command("tmux", "-f", str(config), "new-session", "-d", "/bin/sleep", "20")
+            self.run_command("tmux", "-f", str(config), "new-session", "-d", "-s", "first", "/bin/sleep", "20")
+            socket = self.run_command("tmux", "display-message", "-p", "#{socket_path}").stdout.strip()
+            marker = Path(f"{socket}.coderabbit-env")
+            initial_marker = wait_for_generation(marker)
+            server = self.run_command("tmux", "display-message", "-p", "#{pid}").stdout.strip()
+            self.assertEqual(initial_marker.split()[0], server)
+            self.run_command("tmux", "set-environment", "SSH_AUTH_SOCK", "/tmp/fixture-ssh")
+            changed = wait_for_generation(marker, initial_marker)
+            self.run_command("tmux", "new-session", "-d", "-s", "second", "/bin/sleep", "20")
+            wait_for_generation(marker, changed)
+            split = self.run_command(
+                "tmux", "split-window", "-d", "-P", "-F", "#{pane_id}", "-t", "first:", "/bin/sleep", "20",
+            ).stdout.strip()
+            before_move = marker.read_text()
+            self.run_command("tmux", "join-pane", "-d", "-s", split, "-t", "second:")
+            wait_for_generation(marker, before_move)
+            self.stub("mktemp", "exit 1")
+            publisher = self.home / "sw/assets/tmux-env-changed.sh"
+            result = self.run_command(publisher, socket, server, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(marker.exists())
             copy_keys = self.run_command("tmux", "list-keys", "-T", "copy-mode-vi").stdout
             self.assertRegex(copy_keys, r"\bv\s+send-keys -X begin-selection")
             self.assertRegex(copy_keys, r"\bC-v\s+send-keys -X rectangle-toggle")
@@ -403,12 +481,20 @@ _dotfiles_enable_async_git_prompt
         self.copy("dot_vimrc", ".vimrc")
         self.copy("dot_config/nvim/init.vim", ".config/nvim/init.vim")
         self.stub("curl", 'printf "%s\n" "curl attempted" >> "$TRACE"; exit 28')
-        result = self.run_command(shutil.which("vim"), "-Nu", str(self.home / ".vimrc"), "-n", "-i", "NONE", "-es", "+qa!")
+        result = self.run_command(shutil.which("vim"), "-Nu", str(self.home / ".vimrc"), "-n", "-i", "NONE", "-es", "-V1", "+qa!")
         self.assertEqual(result.returncode, 0)
+        self.assertIn("setup-editor.sh vim to install them", result.stderr)
         result = self.run_command(shutil.which("nvim"), "--headless", "-n", "-i", "NONE", "+qa!")
         self.assertIn("Starting without plugins", result.stderr)
         self.assertNotIn("Error in", result.stderr)
-        self.assertEqual(self.trace.read_text().splitlines(), ["curl attempted", "curl attempted"])
+        self.assertFalse(self.trace.exists())
+        setup = self.copy("sw/assets/workstation/executable_setup-editor.sh", "setup-editor.sh", executable=True)
+        (self.bin / "nvim").symlink_to(shutil.which("nvim"))
+        result = self.run_command(str(setup), check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Could not install vim-plug", result.stderr)
+        self.assertEqual(self.trace.read_text().splitlines(), ["curl attempted"])
+
 
     def test_git_uses_the_configured_transport(self):
         self.copy("dot_gitconfig", ".gitconfig")
@@ -446,6 +532,8 @@ _dotfiles_enable_async_git_prompt
             "sw/assets/workstation/neovim-python.requirements",
             "sw/assets/workstation/neovim-python.requirements",
         )
+        self.copy("sw/assets/workstation/executable_setup-editor.sh", "sw/assets/workstation/setup-editor.sh", executable=True)
+        self.stub("nvim", 'printf "%s\n" "editor provisioned" >> "$TRACE"; exit "${EDITOR_STATUS:-0}"')
         (self.home / ".brew_local").write_text(
             'PACKAGES+=( fixture-formula )\n'
             '[[ "$OSTYPE" == darwin* ]] && CASKS+=( fixture-cask )\n'
@@ -462,7 +550,7 @@ esac
         for name in ("go", "npm", "pipx"):
             self.stub(name, 'printf "%s %s\\n" "$0" "$*" >> "$TRACE"')
         self.stub("gh", 'printf "gh %s\\n" "$*" >> "$TRACE"; [ "$2" != list ] || printf "gh dash dlvhdr/gh-dash v4.25.2\\n"')
-        self.stub("navi", 'printf "%s\\n" "$HOME/cheats"')
+        self.stub("navi", 'echo "navi cheats" >> "$TRACE"; printf "%s\\n" "$HOME/cheats"; exit "${NAVI_STATUS:-0}"')
         (self.home / "cheats/denisidoro__cheats").mkdir(parents=True)
         self.stub("python3", r"""
 test "$1 $2" = '-m venv'
@@ -484,8 +572,22 @@ chmod +x "$3/bin/python"
             self.assertNotIn("brew install --cask", calls)
         self.assertIn("pipx install --force pre-commit==", calls)
         self.assertIn("venv Python -m pip install", calls)
+        self.assertIn("editor provisioned", calls)
+        self.assertIn("navi cheats", calls)
         self.assertNotIn("brew upgrade", calls)
         self.assertNotIn("gh extension install", calls)
+
+        for failed_step, code in [("EDITOR_STATUS", 13), ("NAVI_STATUS", 14)]:
+            with self.subTest(failed_step=failed_step):
+                self.env[failed_step] = str(code)
+                self.trace.unlink()
+                result = self.run_command(
+                    shutil.which("zsh"), "-f", ROOT / "sw/bin/executable_sync_brews.sh", check=False,
+                )
+                self.assertEqual(result.returncode, code)
+                self.assertIn("editor provisioned", self.trace.read_text())
+                self.assertIn("navi cheats", self.trace.read_text())
+                del self.env[failed_step]
 
     def test_repo_sync_preserves_local_work_and_ignores_hooks(self):
         parent = self.home / "work repos"

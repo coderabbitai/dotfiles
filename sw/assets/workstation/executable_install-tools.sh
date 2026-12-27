@@ -24,9 +24,10 @@ done < "$setup_dir/tools.versions"
 python_env="${XDG_DATA_HOME:-$HOME/.local/share}/coderabbit-dotfiles/neovim-python"
 python3 -m venv "$python_env"
 "$python_env/bin/python" -m pip install --disable-pip-version-check -r "$setup_dir/neovim-python.requirements"
+editor_status=0
+"$setup_dir/setup-editor.sh" || editor_status=$?
 
-
-# Seed the existing tmux cheat-sheet shortcut on a fresh installation.
+# Seed the existing tmux cheat-sheet shortcut even if an editor download failed.
 cheats_dir=$(navi info cheats-path)
 if [[ -z "$cheats_dir" || "$cheats_dir" != /* ]]; then
   printf 'Could not resolve the Navi cheats directory.\n' >&2
@@ -43,3 +44,5 @@ if [[ ! -e "$cheats_repo" && ! -L "$cheats_repo" ]]; then
   git -C "$staging" -c core.hooksPath=/dev/null checkout -q --detach FETCH_HEAD
   mv -n "$staging" "$cheats_repo"
 fi
+
+exit "$editor_status"

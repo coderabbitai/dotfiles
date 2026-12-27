@@ -1,6 +1,6 @@
 # vim: set nowrap filetype=zsh:
 
-plugin_dir="$(dirname $0:A)"
+plugin_dir=${0:A:h}
 
 function _zsh-notify-is-ghostty() {
     [[ "$OSTYPE" == darwin* ]] &&
@@ -13,8 +13,8 @@ if _zsh-notify-is-ghostty || [[ "$TERM_PROGRAM" == 'iTerm.app' ]] || [[ "$TERM_P
 elif [[ "$DISPLAY" != '' ]] && command -v xdotool > /dev/null 2>&1 &&  command -v wmctrl > /dev/null 2>&1; then
     source "$plugin_dir"/xdotool/functions
 else
-    echo "zsh-notify: unsupported environment" >&2
-    return
+    unset plugin_dir
+    return 0
 fi
 
 zstyle ':notify:*' plugin-dir "$plugin_dir"

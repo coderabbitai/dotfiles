@@ -4,7 +4,7 @@ mime=$(file -bL --mime-type "$1")
 category=${mime%%/*}
 kind=${mime##*/}
 if [ -d "$1" ]; then
-  eza --git -a -1 --color=always --icons "$1"
+  eza --git -a -1 --color=always --icons=always -- "$1"
 elif [ "$category" = image ]; then
   chafa "$1"
   exiftool "$1"

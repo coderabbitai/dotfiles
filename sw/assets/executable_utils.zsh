@@ -103,10 +103,6 @@ if [ -z "$ZINIT_TURBO" ]; then
   ZINIT_TURBO=true
 fi
 
-# The updater and picker must also work before the first stable Zinit install.
-[[ -r "$HOME/.local/share/zinit/zinit.git/zinit.zsh" ]] || return 0
-source "$HOME/.local/share/zinit/zinit.git/zinit.zsh" || return 1
-
 # Use the shared copy so Ghostty support ships with Chezmoi.
 source "$HOME/sw/assets/zsh-notify/notify.plugin.zsh"
 zstyle ':notify:*' check-focus no
@@ -165,6 +161,8 @@ function _dotfiles_notification_wanted() {
 function term-notify() {
 	local cmd=$(<&0)
 	_dotfiles_notification_wanted "$cmd" || return 0
+	# The fallback has no reason to display command arguments on the desktop.
+	(( $+functions[zinit] )) || cmd='Command finished'
 	if [[ $OSTYPE == 'darwin'* && "$TERM_PROGRAM" == 'iTerm.app' ]] && $ITERM2_INTEGRATION_DETECTED; then
 		local attention=start
 		[[ "$1" == success ]] && attention=once
@@ -173,6 +171,13 @@ function term-notify() {
 	tput bel
 	zsh-notify "$1" "$2" <<<"$cmd"
 }
+
+[[ -r "$HOME/sw/assets/zsh-snippets/oh-my-zsh/history.zsh" ]] &&
+  source "$HOME/sw/assets/zsh-snippets/oh-my-zsh/history.zsh"
+
+# Keep the shared notifications and picker available during the Zinit cooldown.
+[[ -r "$HOME/.local/share/zinit/zinit.git/zinit.zsh" ]] || return 0
+source "$HOME/.local/share/zinit/zinit.git/zinit.zsh" || return 1
 
 # check if $ZINIT_TURBO is true
 if $ZINIT_TURBO; then
@@ -187,14 +192,3 @@ fi
 if [[ $OSTYPE == 'linux'* ]]; then
   export FORGIT_COPY_CMD='xclip -selection clipboard'
 fi
-
-function load_omz_snippet() {
-  local name=$1
-  if [[ -r "${ZINIT[SNIPPETS_DIR]}/OMZ::lib/$name/$name" ]]; then
-    zinit snippet "OMZ::lib/$name"
-  else
-    zinit snippet "https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/85eb471f60886ff4344dc7ede65b247640ccb287/lib/$name"
-  fi
-}
-
-load_omz_snippet history.zsh

@@ -36,6 +36,7 @@ jobs:
           zsh -fn sw/bin/executable_sync_brews.sh
           shellcheck sw/bin/executable_{gh_clone_all.sh,pull_all.sh,sync_coderabbitai.sh,sync_fluxninja.sh}
           shellcheck sw/assets/workstation/executable_*.sh
+          shellcheck sw/assets/executable_tmux-env-changed.sh
       - name: Test updater and workstation flows
         run: |
           zsh -f .tests/updates.zsh

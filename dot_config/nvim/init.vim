@@ -10,17 +10,20 @@ endif
 
 " Note: Plugins are listed in ~/.vimrc
 source ~/.vimrc
-if !exists('g:plugs')
+if !exists('g:plugs') || get(g:, 'dotfiles_provision_editor', 0)
   finish
 endif
 
 lua << EOF
 
-require'nvim-web-devicons'.setup {
- color_icons = true;
- default = true;
- strict = true;
-}
+local has_devicons, devicons = pcall(require, 'nvim-web-devicons')
+if has_devicons then
+  devicons.setup {
+    color_icons = true;
+    default = true;
+    strict = true;
+  }
+end
 
 -- Use parsers already installed by Neovim or via :TSInstall.
 local treesitter = vim.api.nvim_create_augroup('DotfilesTreesitter', { clear = true })
@@ -37,9 +40,15 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
-require('telescope').load_extension('fzf')
+local has_telescope, telescope = pcall(require, 'telescope')
+if has_telescope then
+  -- The optional native sorter may be unbuilt after an interrupted install.
+  pcall(telescope.load_extension, 'fzf')
+end
 
-require('bufferline').setup {
+local has_bufferline, bufferline = pcall(require, 'bufferline')
+if has_bufferline then
+  bufferline.setup {
     options = {
         mode = "tabs",
         diagnostics = "coc",
@@ -62,11 +71,11 @@ require('bufferline').setup {
               reveal = {'close'}
             },
     }
-}
+  }
+end
 
 
-vim.notify = require("notify")
-require("telescope").load_extension("notify")
+local has_notify, notify_plugin = pcall(require, 'notify')
 local config = {
         background_colour = "NotifyBackground",
         fps = 30,
@@ -84,9 +93,19 @@ local config = {
         timeout = 1000,
         top_down = true
       }
-vim.notify.setup(config)
+if has_notify then
+  notify_plugin.setup(config)
+  vim.notify = notify_plugin
+  if has_telescope then
+    pcall(telescope.load_extension, 'notify')
+  end
+end
 
-local coc_status_record = {}
+local function editor_notify(message, level, options)
+  return vim.notify(message, vim.log.levels[level:upper()], options)
+end
+
+local coc_status_record
 
 function coc_status_notify(msg, level)
   -- if message contains cSpell then return
@@ -94,37 +113,35 @@ function coc_status_notify(msg, level)
     return
   end
   local notify_opts = { title = "LSP Status", timeout = 500, hide_from_history = true, on_close = reset_coc_status_record, icon = "" }
-  -- if coc_status_record is not {} then add it to notify_opts to key called "replace"
-  if coc_status_record ~= {} then
+  if coc_status_record then
     notify_opts["replace"] = coc_status_record.id
     notify_opts["hide_from_history"] = true
   end
-  coc_status_record = vim.notify(msg, level, notify_opts)
+  coc_status_record = editor_notify(msg, level, notify_opts)
 end
 
 function reset_coc_status_record(window)
-  coc_status_record = {}
+  coc_status_record = nil
 end
 
-local coc_diag_record = {}
+local coc_diag_record
 
 function coc_diag_notify(msg, level)
   local notify_opts = { title = "LSP Diagnostics", timeout = 500, on_close = reset_coc_diag_record, icon = "" }
-  -- if coc_diag_record is not {} then add it to notify_opts to key called "replace"
-  if coc_diag_record ~= {} then
+  if coc_diag_record then
     notify_opts["replace"] = coc_diag_record.id
     notify_opts["hide_from_history"] = true
   end
-  coc_diag_record = vim.notify(msg, level, notify_opts)
+  coc_diag_record = editor_notify(msg, level, notify_opts)
 end
 
 function reset_coc_diag_record(window)
-  coc_diag_record = {}
+  coc_diag_record = nil
 end
 
 function notify(title, msg, level)
   local notify_opts = { title = title, timeout = 500, icon = "!" }
-  vim.notify(msg, level, notify_opts)
+  editor_notify(msg, level, notify_opts)
 end
 
 function notify_job(command, opts)
@@ -141,7 +158,7 @@ function notify_job(command, opts)
         hide_from_history = true,
       }
     )
-    notification = vim.notify(msg, level, notify_opts)
+    notification = editor_notify(msg, level, notify_opts)
   end
   local on_data = function(_, data)
     output = output .. table.concat(data, "\n")
@@ -175,12 +192,47 @@ function notify_job(command, opts)
   })
 end
 
-require"octo".setup()
+local octo_path = vim.api.nvim_get_runtime_file('lua/octo/init.lua', false)
+if #octo_path > 0 and vim.fn.executable('gh') == 1 then
+  local function load_octo()
+    local octo = require('octo')
+    octo.setup()
+    return octo
+  end
+  vim.api.nvim_create_user_command('Octo', function(opts)
+    vim.api.nvim_del_user_command('Octo')
+    load_octo()
+    if vim.fn.exists(':Octo') ~= 2 then return end
+    local command = { cmd = 'Octo', args = opts.fargs }
+    if opts.range > 0 then command.range = { opts.line1, opts.line2 } end
+    vim.api.nvim_cmd(command, {})
+  end, {
+    nargs = '*',
+    range = true,
+    complete = function(...)
+      vim.api.nvim_del_user_command('Octo')
+      load_octo()
+      return require('octo.completion').octo_command_complete(...)
+    end,
+  })
+  vim.api.nvim_create_autocmd('BufReadCmd', {
+    pattern = 'octo://*',
+    once = true,
+    callback = function(event)
+      if not package.loaded.octo then
+        load_octo().load_buffer({ bufnr = event.buf })
+      end
+    end,
+  })
+end
 
-require("early-retirement").setup({
-  retirementAgeMins = 120,
-  notificationOnAutoClose = true,
-})
+local has_retirement, retirement = pcall(require, 'early-retirement')
+if has_retirement then
+  retirement.setup({
+    retirementAgeMins = 120,
+    notificationOnAutoClose = true,
+  })
+end
 
 function input_args(args, arg_values, callback, cmd)
   if #args == 0 then
@@ -232,8 +284,11 @@ function select_buffer_or_cancel(callback, cmd)
   end
 end
 
-if vim.env.OPENAI_API_KEY ~= nil then
-  local CodeGPTModule = require("codegpt")
+local has_codegpt, CodeGPTModule
+if vim.env.OPENAI_API_KEY then
+  has_codegpt, CodeGPTModule = pcall(require, 'codegpt')
+end
+if has_codegpt then
   require("codegpt.config")
 
   -- until the plugin integrates with tiktoken
@@ -308,23 +363,29 @@ if vim.env.OPENAI_API_KEY ~= nil then
     }
   }
 
-  local chatgpt_diag_record = {}
-  local timer = vim.loop.new_timer()
+  local chatgpt_diag_record
+  local timer = (vim.uv or vim.loop).new_timer()
   local timer_counter = 0
+
+  local function reset_chatgpt_diag_record()
+    timer:stop()
+    timer_counter = 0
+    chatgpt_diag_record = nil
+  end
 
   vim.g["codegpt_hooks"] = {
     request_started = function()
       local notify_opts = { title = "ChatGPT", timeout = 2000, on_close = reset_chatgpt_diag_record, icon = "ﮧ" }
-      if chatgpt_diag_record ~= {} then
+      if chatgpt_diag_record then
         notify_opts["replace"] = chatgpt_diag_record.id
         notify_opts["hide_from_history"] = true
       end
       local msg = "Requesting"
-      chatgpt_diag_record = vim.notify(msg, "info", notify_opts)
+      chatgpt_diag_record = editor_notify(msg, "info", notify_opts)
       if not timer:is_active() then
         -- start a timer to update the notification every 100ms
         timer:start(100, 100, vim.schedule_wrap(function()
-          if chatgpt_diag_record ~= {} then
+          if chatgpt_diag_record then
             notify_opts["replace"] = chatgpt_diag_record.id
             notify_opts["hide_from_history"] = true
           end
@@ -335,7 +396,7 @@ if vim.env.OPENAI_API_KEY ~= nil then
           if status ~= "" then
             msg = msg .. " | " .. status
           end
-          chatgpt_diag_record = vim.notify(msg, "info", notify_opts)
+          chatgpt_diag_record = editor_notify(msg, "info", notify_opts)
           if timer_counter == 3600 then
             reset_chatgpt_diag_record()
           end
@@ -345,40 +406,48 @@ if vim.env.OPENAI_API_KEY ~= nil then
     end,
     request_finished = vim.schedule_wrap(function()
       local notify_opts = { title = "ChatGPT", timeout = 1000, icon = "ﮧ" }
-      vim.notify("Request finished", "info", notify_opts)
+      editor_notify("Request finished", "info", notify_opts)
       reset_chatgpt_diag_record()
     end)
   }
 
-  function reset_chatgpt_diag_record(window)
-    timer:stop()
-    timer_counter = 0
-    chatgpt_diag_record = {}
-  end
-
   vim.g["codegpt_popup_type"] = "horizontal"
-else
-   notify("🤖 ChatGPT", "OPENAI_API_KEY is not set", "warn")
 end
 
-require('gitsigns').setup()
+local has_gitsigns, gitsigns = pcall(require, 'gitsigns')
+if has_gitsigns then
+  gitsigns.setup({
+    current_line_blame = true,
+    current_line_blame_opts = { delay = 70 },
+    current_line_blame_formatter = '<author> | <author_time:%R> | <summary>',
+    current_line_blame_formatter_nc = 'Not yet committed',
+  })
+  vim.api.nvim_set_hl(0, 'GitSignsCurrentLineBlame', { default = true, link = 'Comment' })
+  vim.api.nvim_create_user_command('EnableBlameLine', function() gitsigns.toggle_current_line_blame(true) end, {})
+  vim.api.nvim_create_user_command('DisableBlameLine', function() gitsigns.toggle_current_line_blame(false) end, {})
+  vim.api.nvim_create_user_command('ToggleBlameLine', function() gitsigns.toggle_current_line_blame() end, {})
+  vim.api.nvim_create_user_command('SingleBlameLine', function() gitsigns.blame_line() end, {})
+end
 
-require('hlslens').setup({
-  calm_down = true,
-})
-local kopts = {noremap = true, silent = true}
+local has_hlslens, hlslens = pcall(require, 'hlslens')
+if has_hlslens then
+  hlslens.setup({
+    calm_down = true,
+  })
+  local kopts = {noremap = true, silent = true}
 
-vim.api.nvim_set_keymap('n', 'n',
-    [[<Cmd>execute('normal! ' . v:count1 . 'n')<CR><Cmd>lua require('hlslens').start()<CR>]],
-    kopts)
-vim.api.nvim_set_keymap('n', 'N',
-    [[<Cmd>execute('normal! ' . v:count1 . 'N')<CR><Cmd>lua require('hlslens').start()<CR>]],
-    kopts)
-vim.api.nvim_set_keymap('n', '*', [[*<Cmd>lua require('hlslens').start()<CR>]], kopts)
-vim.api.nvim_set_keymap('n', '#', [[#<Cmd>lua require('hlslens').start()<CR>]], kopts)
-vim.api.nvim_set_keymap('n', 'g*', [[g*<Cmd>lua require('hlslens').start()<CR>]], kopts)
-vim.api.nvim_set_keymap('n', 'g#', [[g#<Cmd>lua require('hlslens').start()<CR>]], kopts)
-vim.api.nvim_set_keymap('n', '<Leader>l', '<Cmd>noh<CR>', kopts)
+  vim.api.nvim_set_keymap('n', 'n',
+      [[<Cmd>execute('normal! ' . v:count1 . 'n')<CR><Cmd>lua require('hlslens').start()<CR>]],
+      kopts)
+  vim.api.nvim_set_keymap('n', 'N',
+      [[<Cmd>execute('normal! ' . v:count1 . 'N')<CR><Cmd>lua require('hlslens').start()<CR>]],
+      kopts)
+  vim.api.nvim_set_keymap('n', '*', [[*<Cmd>lua require('hlslens').start()<CR>]], kopts)
+  vim.api.nvim_set_keymap('n', '#', [[#<Cmd>lua require('hlslens').start()<CR>]], kopts)
+  vim.api.nvim_set_keymap('n', 'g*', [[g*<Cmd>lua require('hlslens').start()<CR>]], kopts)
+  vim.api.nvim_set_keymap('n', 'g#', [[g#<Cmd>lua require('hlslens').start()<CR>]], kopts)
+end
+vim.keymap.set('n', '<Leader>l', '<Cmd>noh<CR>', { silent = true })
 
 function _G.symbol_line()
   local curwin = vim.g.statusline_winid or 0
@@ -389,7 +458,12 @@ end
 
 vim.o.winbar = '%!v:lua.symbol_line()'
 
-require("scrollbar").setup({
+-- The previously installed v1 snapshot warns about the main branch transition.
+-- Fresh installations use the pinned v1 release.
+vim.g.scrollbar_v2_notice = false
+local has_scrollbar, scrollbar = pcall(require, 'scrollbar')
+if has_scrollbar then
+  scrollbar.setup({
     handle = {
         text = " ",
         blend = 0, -- Integer between 0 and 100. 0 for fully opaque and 100 to full transparent. Defaults to 30.
@@ -411,31 +485,35 @@ require("scrollbar").setup({
         handle = true,
         search = true,
     },
-})
+  })
+end
 
-require('tmux-awesome-manager').setup({
-  per_project_commands = { -- Configure your per project servers with
-      aperture = { { cmd = 'make generate-config-markdown', name = 'Make' } },
-  },
-  session_name = 'Neovim Terminals',
-  use_icon = true, -- use prefix icon
-  icon = ' ', -- Prefix icon to use
-  project_open_as = 'separated_session', -- Open per_project_commands as.  Default: separated_session
-  default_size = '30%', -- on panes, the default size
-  open_new_as = 'pane' -- open new command as.  options: pane, window, separated_session.
-})
+local has_tmux_manager, tmux_manager = pcall(require, 'tmux-awesome-manager')
+if has_tmux_manager then
+  tmux_manager.setup({
+    per_project_commands = { -- Configure your per project servers with
+        aperture = { { cmd = 'make generate-config-markdown', name = 'Make' } },
+    },
+    session_name = 'Neovim Terminals',
+    use_icon = true, -- use prefix icon
+    icon = ' ', -- Prefix icon to use
+    project_open_as = 'separated_session', -- Open per_project_commands as.  Default: separated_session
+    default_size = '30%', -- on panes, the default size
+    open_new_as = 'pane' -- open new command as.  options: pane, window, separated_session.
+  })
 
-tmux = require('tmux-awesome-manager')
+  tmux = tmux_manager
 
-vim.keymap.set('v', 'l', tmux.send_text_to, {}) -- Send text to a open terminal?
-vim.keymap.set('n', 'lo', tmux.switch_orientation, {}) -- Open new panes as vertical / horizontal?
-vim.keymap.set('n', 'lp', tmux.switch_open_as, {}) -- Open new terminals as panes or windows?
-vim.keymap.set('n', 'lk', tmux.kill_all_terms, {}) -- Kill all open terms.
-vim.keymap.set('n', 'l!', tmux.run_project_terms, {}) -- Run the per project commands
-vim.keymap.set('n', 'lf', function() vim.cmd(":Telescope tmux-awesome-manager list_terms") end, {}) -- List all terminals
-vim.keymap.set('n', 'll', function() vim.cmd(":Telescope tmux-awesome-manager list_open_terms") end, {}) -- List open terminals
+  vim.keymap.set('v', 'l', tmux.send_text_to, {}) -- Send text to a open terminal?
+  vim.keymap.set('n', 'lo', tmux.switch_orientation, {}) -- Open new panes as vertical / horizontal?
+  vim.keymap.set('n', 'lp', tmux.switch_open_as, {}) -- Open new terminals as panes or windows?
+  vim.keymap.set('n', 'lk', tmux.kill_all_terms, {}) -- Kill all open terms.
+  vim.keymap.set('n', 'l!', tmux.run_project_terms, {}) -- Run the per project commands
+  vim.keymap.set('n', 'lf', function() vim.cmd(":Telescope tmux-awesome-manager list_terms") end, {}) -- List all terminals
+  vim.keymap.set('n', 'll', function() vim.cmd(":Telescope tmux-awesome-manager list_open_terms") end, {}) -- List open terminals
 
-tmux_term = require('tmux-awesome-manager.src.term')
+  tmux_term = require('tmux-awesome-manager.src.term')
+end
 
 EOF
 

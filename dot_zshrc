@@ -89,20 +89,38 @@ source ~/sw/assets/utils.zsh
 source "$HOME/sw/assets/zsh-prompt.zsh"
 zmodload zsh/datetime
 
-# Refresh attachment variables without replacing the pane or replaying input.
+# Older servers without the marker keep refreshing on every command.
+if [[ -n "$TMUX" ]]; then
+  _dotfiles_tmux_server="${TMUX%,*}"
+  _dotfiles_tmux_env_stamp="${_dotfiles_tmux_server%,*}.coderabbit-env"
+  _dotfiles_tmux_server=${_dotfiles_tmux_server##*,}
+fi
+
+function _dotfiles_refresh_tmux_environment() {
+  local entry environment server generation
+  local stamp=$_dotfiles_tmux_env_stamp
+  if [[ -f "$stamp" && -O "$stamp" && ! -L "$stamp" ]] &&
+     read -r server generation < "$stamp" && [[ "$server" == "$_dotfiles_tmux_server" ]]; then
+    [[ -n "$generation" && "$generation" == "$_dotfiles_tmux_env_generation" ]] && return 0
+  else
+    generation=''
+  fi
+  environment=$(tmux show-environment 2>/dev/null) || return 0
+  _dotfiles_tmux_env_generation=$generation
+  for entry in "${(@f)environment}"; do
+    case "$entry" in
+      (DISPLAY|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY|TERMINAL|SET_TERMINAL_COLORS|ITERM_SESSION_ID|TERM_SESSION_ID)=*)
+        export "$entry" ;;
+      -(DISPLAY|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY|TERMINAL|SET_TERMINAL_COLORS|ITERM_SESSION_ID|TERM_SESSION_ID))
+        unset "${entry#-}" ;;
+    esac
+  done
+}
+
 function preexec() {
   typeset -g +x LAST_COMMAND="$2"
-  if [[ -n "$TMUX" ]]; then
-    local entry
-    for entry in "${(@f)$(tmux show-environment 2>/dev/null)}"; do
-      case "$entry" in
-        (DISPLAY|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY|TERMINAL|SET_TERMINAL_COLORS|ITERM_SESSION_ID|TERM_SESSION_ID)=*)
-          export "$entry" ;;
-        -(DISPLAY|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY|TERMINAL|SET_TERMINAL_COLORS|ITERM_SESSION_ID|TERM_SESSION_ID))
-          unset "${entry#-}" ;;
-      esac
-    done
-  fi
+  [[ -n "$TMUX" ]] && _dotfiles_refresh_tmux_environment
+  return 0
 }
 
 function zshexit() {
@@ -268,8 +286,6 @@ if (( $+functions[zinit] )); then
       pick"direnv" src="zhook.zsh" for \
           direnv/direnv
 
-  load_omz_snippet key-bindings.zsh
-
   zinit ice ver"5f3d129864ee4505043d88c3486224f1d75b692e"
   zinit light MichaelAquilina/zsh-you-should-use
 
@@ -281,17 +297,10 @@ if (( $+functions[zinit] )); then
       atload'_dotfiles_refresh_completions'
     zinit light zsh-users/zsh-completions
   fi
-
-  # Keep the pinned fzf completion installed for shells without fzf's bundled
-  # completion functions. Fresh installs can register it at the next prompt.
-  zinit ice wait as'completion' lucid
-  if [[ -r "${ZINIT[SNIPPETS_DIR]}/https--github.com--sainnhe--zsh-completions--blob--master--src--custom/_fzf/_fzf" ]]; then
-    zinit snippet https://github.com/sainnhe/zsh-completions/blob/master/src/custom/_fzf
-  else
-    zinit snippet https://raw.githubusercontent.com/sainnhe/zsh-completions/da16b42dbf69dea02e8cdc5d76018b2b4938d9b3/src/custom/_fzf
-  fi
 fi
 
+[[ -r "$HOME/sw/assets/zsh-snippets/oh-my-zsh/key-bindings.zsh" ]] &&
+  source "$HOME/sw/assets/zsh-snippets/oh-my-zsh/key-bindings.zsh"
 
 zvm_config() {
   # always identify as xterm-256color to zsh-vi-mode plugin
@@ -338,6 +347,8 @@ function _dotfiles_add_completion_paths() {
   [[ -n "$HOMEBREW_PREFIX" && -d "$HOMEBREW_PREFIX/share/zsh/site-functions" ]] &&
     local_completions+=("$HOMEBREW_PREFIX/share/zsh/site-functions")
   [[ -d ${_dotfiles_zsh_completions:-} ]] && local_completions+=("$_dotfiles_zsh_completions")
+  # Keep the pinned fallback ahead of any legacy Zinit link.
+  [[ -r "$HOME/sw/assets/zsh-snippets/fzf/_fzf" ]] && local_completions+=("$HOME/sw/assets/zsh-snippets/fzf")
   fpath=("${local_completions[@]}" "${fpath[@]}")
 }
 
@@ -453,7 +464,7 @@ zvm_after_init() {
   zstyle ':fzf-tab:complete:(-parameter-|-brace-parameter-|export|unset|expand):*' fzf-flags --preview-window=down:1:wrap
 
   # use eza for previewing commands that work at directory/path level
-  zstyle ':fzf-tab:complete:(cd|eza|ls|fd|find|cp|mv|rm):argument-rest' fzf-preview 'eza --git -a -1 --color=always --icons $realpath'
+  zstyle ':fzf-tab:complete:(cd|eza|ls|fd|find|cp|mv|rm):argument-rest' fzf-preview 'eza --git -a -1 --color=always --icons=always -- "$realpath"'
   zstyle ':fzf-tab:complete:(cd|eza|ls|fd|find|cp|mv|rm):argument-rest' fzf-flags --preview-window=right:70%:wrap
   zstyle ':fzf-tab:complete:(cd|eza|ls|fd|find|cp|mv|rm):argument-rest' popup-pad 50 50
 
