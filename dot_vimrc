@@ -247,7 +247,8 @@ if has_key(g:plugs, 'nvim-yarp') | let g:plugs['nvim-yarp'].commit = 'bb5f5e038b
 if has_key(g:plugs, 'vim-hug-neovim-rpc') | let g:plugs['vim-hug-neovim-rpc'].commit = '93ae38792bc197c3bdffa2716ae493c67a5e7957' | endif
 let g:plugs['vim-devicons'].commit = '71f239af28b7214eebb60d4ea5bd040291fb7e33'
 
-let s:pending_dir = g:plug_home . '/.coderabbit-install-pending/'
+let s:pending_root = g:plug_home . '/.coderabbit-install-pending/'
+let s:pending_dir = s:pending_root . (has('nvim') ? 'nvim/' : 'vim/')
 let s:provision = get(g:, 'dotfiles_provision_editor', 0)
 let s:has_pending = isdirectory(s:pending_dir)
 let s:missing_plugins = filter(keys(g:plugs),
@@ -261,6 +262,11 @@ function! s:ProvisionPlugins(names) abort
   for l:name in a:names
     call writefile([''], s:pending_dir . l:name)
   endfor
+  if !has('nvim') && index(a:names, 'wilder.nvim') >= 0
+    " Vim does not register Neovim's Python remote plugin.
+    call mkdir(s:pending_root . 'nvim/', 'p', 0700)
+    call writefile([''], s:pending_root . 'nvim/wilder.nvim')
+  endif
   " Force checkout and hooks only for new or previously interrupted installs.
   execute 'PlugInstall! --sync ' . join(map(copy(a:names), 'fnameescape(v:val)'))
   let l:report = getline(1, '$')

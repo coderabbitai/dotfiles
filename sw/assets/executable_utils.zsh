@@ -161,6 +161,8 @@ function _dotfiles_notification_wanted() {
 function term-notify() {
 	local cmd=$(<&0)
 	_dotfiles_notification_wanted "$cmd" || return 0
+	# The fallback has no reason to display command arguments on the desktop.
+	(( $+functions[zinit] )) || cmd='Command finished'
 	if [[ $OSTYPE == 'darwin'* && "$TERM_PROGRAM" == 'iTerm.app' ]] && $ITERM2_INTEGRATION_DETECTED; then
 		local attention=start
 		[[ "$1" == success ]] && attention=once

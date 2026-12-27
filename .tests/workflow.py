@@ -166,6 +166,18 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("command not found", out)
         self.assertEqual(self.trace.read_text(), "call\n" * 5)
 
+    def test_notification_fallback_omits_command_arguments(self):
+        self.shell_fixture()
+        self.stub("tput", "exit 0")
+        result = self.run_command("zsh", "-f", "-c", r"""
+source "$HOME/sw/assets/utils.zsh"
+function zsh-notify() { print -r -- "$1 $(<&0)"; }
+term-notify success 4 <<<'go test --token=fixture'
+function zinit() { :; }
+term-notify success 4 <<<'go test --shard=2'
+""")
+        self.assertEqual(result.stdout, "success Command finished\nsuccess go test --shard=2\n")
+
     def test_correction_command_loads_once_on_first_use(self):
         prompt = self.copy("sw/assets/zsh-prompt.zsh", "sw/assets/zsh-prompt.zsh")
         self.env["PROMPT_SCRIPT"] = str(prompt)
@@ -315,6 +327,11 @@ function zicdreplay() { :; }
             before_move = marker.read_text()
             self.run_command("tmux", "join-pane", "-d", "-s", split, "-t", "second:")
             wait_for_generation(marker, before_move)
+            self.stub("mktemp", "exit 1")
+            publisher = self.home / "sw/assets/tmux-env-changed.sh"
+            result = self.run_command(publisher, socket, server, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(marker.exists())
             copy_keys = self.run_command("tmux", "list-keys", "-T", "copy-mode-vi").stdout
             self.assertRegex(copy_keys, r"\bv\s+send-keys -X begin-selection")
             self.assertRegex(copy_keys, r"\bC-v\s+send-keys -X rectangle-toggle")
