@@ -121,6 +121,9 @@ class WorkflowTest(unittest.TestCase):
             ("sw/assets/zsh-notify/notify.plugin.zsh", "sw/assets/zsh-notify/notify.plugin.zsh"),
             ("sw/assets/zsh-notify/applescript/functions", "sw/assets/zsh-notify/applescript/functions"),
             ("sw/assets/zsh-notify/xdotool/functions", "sw/assets/zsh-notify/xdotool/functions"),
+            ("sw/assets/zsh-snippets/oh-my-zsh/history.zsh", "sw/assets/zsh-snippets/oh-my-zsh/history.zsh"),
+            ("sw/assets/zsh-snippets/oh-my-zsh/key-bindings.zsh", "sw/assets/zsh-snippets/oh-my-zsh/key-bindings.zsh"),
+            ("sw/assets/zsh-snippets/fzf/_fzf", "sw/assets/zsh-snippets/fzf/_fzf"),
         ]:
             self.copy(source, target)
         # Avoid relying on the host terminal or process ancestry.
@@ -236,6 +239,7 @@ function zicdreplay() { :; }
         retired = self.home / "Cellar/zsh/5.9.2/share/zsh/functions"
         (completions / "_setup").symlink_to(retired / "_setup")
         (completions / "_external").symlink_to(self.home / "external/_external")
+        (completions / "_fzf").write_text("#compdef fzf\nprint legacy\n")
         installed = self.home / "Cellar/zsh/current/share/zsh/functions"
         installed.mkdir(parents=True)
         (installed / "_fixture").write_text("#compdef fixture\n")
@@ -245,6 +249,8 @@ function zicdreplay() { :; }
             os.write(
                 master,
                 b'print -r -- "core=${+functions[_setup]} custom=${_comps[fixture]}"; '
+                b'fixture_fzf="$HOME/sw/assets/zsh-snippets/fzf"; fixture_cache="$ZINIT[COMPLETIONS_DIR]"; '
+                b'(( ${fpath[(Ie)$fixture_fzf]} && ${fpath[(Ie)$fixture_fzf]} < ${fpath[(Ie)$fixture_cache]} )) || exit 90; '
                 b'function _yazpt_preset_completion() { :; }; '
                 b'compdef _yazpt_preset_completion yazpt_load_preset; '
                 b'_dotfiles_refresh_completions; '

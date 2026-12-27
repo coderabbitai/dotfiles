@@ -197,9 +197,9 @@ otherwise a new session will be created and attached to.
 This environment is highly tuned towards providing a modern neovim/vim setup for
 development using modern languages such as Golang, Typescript etc.
 
-Editor startup uses the plugins already installed. Workstation setup installs
-missing Neovim plugins from the pinned manifest. You can run that part on its
-own with `~/sw/assets/workstation/setup-editor.sh`, or pass `vim` to set up Vim.
+Workstation setup installs missing Neovim plugins from the Vim-plug manifest.
+You can run that part on its own with `~/sw/assets/workstation/setup-editor.sh`,
+or pass `vim` to set up Vim.
 
 ![Fuzzy Menu](./sw/assets/fuzzymenu.png)
 

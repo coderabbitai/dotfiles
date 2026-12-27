@@ -281,8 +281,6 @@ if (( $+functions[zinit] )); then
       pick"direnv" src="zhook.zsh" for \
           direnv/direnv
 
-  load_omz_snippet key-bindings.zsh
-
   zinit ice ver"5f3d129864ee4505043d88c3486224f1d75b692e"
   zinit light MichaelAquilina/zsh-you-should-use
 
@@ -294,13 +292,10 @@ if (( $+functions[zinit] )); then
       atload'_dotfiles_refresh_completions'
     zinit light zsh-users/zsh-completions
   fi
-
-  # Keep the pinned fzf completion installed for shells without fzf's bundled
-  # completion functions. Fresh installs can register it at the next prompt.
-  zinit ice wait as'completion' lucid
-  zinit snippet https://raw.githubusercontent.com/sainnhe/zsh-completions/da16b42dbf69dea02e8cdc5d76018b2b4938d9b3/src/custom/_fzf
 fi
 
+[[ -r "$HOME/sw/assets/zsh-snippets/oh-my-zsh/key-bindings.zsh" ]] &&
+  source "$HOME/sw/assets/zsh-snippets/oh-my-zsh/key-bindings.zsh"
 
 zvm_config() {
   # always identify as xterm-256color to zsh-vi-mode plugin
@@ -347,6 +342,8 @@ function _dotfiles_add_completion_paths() {
   [[ -n "$HOMEBREW_PREFIX" && -d "$HOMEBREW_PREFIX/share/zsh/site-functions" ]] &&
     local_completions+=("$HOMEBREW_PREFIX/share/zsh/site-functions")
   [[ -d ${_dotfiles_zsh_completions:-} ]] && local_completions+=("$_dotfiles_zsh_completions")
+  # Keep the pinned fallback ahead of any legacy Zinit link.
+  [[ -r "$HOME/sw/assets/zsh-snippets/fzf/_fzf" ]] && local_completions+=("$HOME/sw/assets/zsh-snippets/fzf")
   fpath=("${local_completions[@]}" "${fpath[@]}")
 }
 

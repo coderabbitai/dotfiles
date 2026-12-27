@@ -170,6 +170,9 @@ function term-notify() {
 	zsh-notify "$1" "$2" <<<"$cmd"
 }
 
+[[ -r "$HOME/sw/assets/zsh-snippets/oh-my-zsh/history.zsh" ]] &&
+  source "$HOME/sw/assets/zsh-snippets/oh-my-zsh/history.zsh"
+
 # Keep the shared notifications and picker available during the Zinit cooldown.
 [[ -r "$HOME/.local/share/zinit/zinit.git/zinit.zsh" ]] || return 0
 source "$HOME/.local/share/zinit/zinit.git/zinit.zsh" || return 1
@@ -187,10 +190,3 @@ fi
 if [[ $OSTYPE == 'linux'* ]]; then
   export FORGIT_COPY_CMD='xclip -selection clipboard'
 fi
-
-function load_omz_snippet() {
-  local name=$1
-  zinit snippet "https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/85eb471f60886ff4344dc7ede65b247640ccb287/lib/$name"
-}
-
-load_omz_snippet history.zsh
