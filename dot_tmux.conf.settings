@@ -359,10 +359,13 @@ set-hook -g 'client-attached[1]' 'display-message "CodeRabbit tmux: Welcome back
 set-hook -g 'session-created[0]' 'display-message "CodeRabbit tmux: Welcome ${USER}."'
 
 set -g update-environment "DISPLAY SSH_ASKPASS SSH_AUTH_SOCK SSH_AGENT_PID SSH_CONNECTION WINDOWID XAUTHORITY TERMINAL SET_TERMINAL_COLORS ITERM_SESSION_ID TERM_SESSION_ID"
-set-hook -g 'client-attached[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path}"'
-set-hook -g 'client-session-changed[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path}"'
-set-hook -g 'session-created[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path}"'
-set-hook -g 'after-set-environment[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path}"'
+set-hook -g 'client-attached[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path} #{pid}"'
+set-hook -g 'client-session-changed[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path} #{pid}"'
+set-hook -g 'session-created[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path} #{pid}"'
+set-hook -g 'after-set-environment[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path} #{pid}"'
+set-hook -g 'window-layout-changed[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path} #{pid}"'
+set-hook -g 'window-linked[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path} #{pid}"'
+set-hook -g 'window-unlinked[2]' 'run-shell "\"$HOME/sw/assets/tmux-env-changed.sh\" #{q:socket_path} #{pid}"'
 
 # -- tpm -----------------------------------------------------------------------
 

@@ -247,19 +247,71 @@ if has_key(g:plugs, 'nvim-yarp') | let g:plugs['nvim-yarp'].commit = 'bb5f5e038b
 if has_key(g:plugs, 'vim-hug-neovim-rpc') | let g:plugs['vim-hug-neovim-rpc'].commit = '93ae38792bc197c3bdffa2716ae493c67a5e7957' | endif
 let g:plugs['vim-devicons'].commit = '71f239af28b7214eebb60d4ea5bd040291fb7e33'
 
-" Initialize plugin system
-call plug#end()
+let s:pending_dir = g:plug_home . '/.coderabbit-install-pending/'
+let s:provision = get(g:, 'dotfiles_provision_editor', 0)
+let s:has_pending = isdirectory(s:pending_dir)
+let s:missing_plugins = filter(keys(g:plugs),
+      \ '!isdirectory(g:plugs[v:val].dir) || (s:has_pending && filereadable(s:pending_dir . v:val))')
 
-let s:missing_plugins = filter(keys(g:plugs), '!isdirectory(g:plugs[v:val].dir)')
-if get(g:, 'dotfiles_provision_editor', 0)
-  if !empty(s:missing_plugins)
-    execute 'PlugInstall --sync ' . join(map(copy(s:missing_plugins), 'fnameescape(v:val)'))
-    let s:missing_plugins = filter(s:missing_plugins, '!isdirectory(g:plugs[v:val].dir)')
-    if !empty(s:missing_plugins)
-      echohl ErrorMsg | echom 'Missing editor plugins: ' . join(s:missing_plugins, ', ') | echohl None
-      cquit
-    endif
+function! s:ProvisionPlugins(names) abort
+  if empty(a:names)
+    return
   endif
+  call mkdir(s:pending_dir, 'p', 0700)
+  for l:name in a:names
+    call writefile([''], s:pending_dir . l:name)
+  endfor
+  " Force checkout and hooks only for new or previously interrupted installs.
+  execute 'PlugInstall! --sync ' . join(map(copy(a:names), 'fnameescape(v:val)'))
+  let l:report = getline(1, '$')
+  if &filetype !=# 'vim-plug' || l:report[0] !~# '^Updated\.'
+    echohl ErrorMsg | echom 'Editor plugin installation did not complete.' | echohl None
+    cquit
+  endif
+  let l:errors = filter(l:report, 'v:val =~# "^x "')
+  let l:failed = []
+  for l:name in a:names
+    let l:spec = g:plugs[l:name]
+    let l:clone_error = 'x ' . l:name . ':'
+    let l:hook_error = 'x Post-update hook for ' . l:name . ' ... '
+    let l:failed_report = filter(copy(l:errors),
+          \ 'stridx(v:val, l:clone_error) == 0 || stridx(v:val, l:hook_error) == 0')
+    if !empty(l:failed_report) || !isdirectory(l:spec.dir)
+      call add(l:failed, l:name)
+      continue
+    endif
+    if has_key(l:spec, 'commit')
+      let l:head = system('git -C ' . shellescape(l:spec.dir) . ' rev-parse --verify HEAD')
+      if v:shell_error || stridx(trim(l:head), l:spec.commit) != 0
+        call add(l:failed, l:name)
+        continue
+      endif
+    endif
+    call delete(s:pending_dir . l:name)
+  endfor
+  call delete(s:pending_dir, 'd')
+  if !empty(l:failed)
+    echohl ErrorMsg | echom 'Editor plugins failed to install: ' . join(l:failed, ', ') | echohl None
+    cquit
+  endif
+endfunction
+
+if !s:provision
+  for s:name in s:missing_plugins
+    " Incomplete checkouts must not enter the editor runtime.
+    let g:plugs[s:name].on = []
+    let g:plugs[s:name].for = []
+  endfor
+endif
+
+call plug#end()
+if s:provision
+  try
+    call s:ProvisionPlugins(filter(copy(s:missing_plugins), 'has_key(g:plugs[v:val], "uri")'))
+  catch
+    echohl ErrorMsg | echom v:exception | echohl None
+    cquit
+  endtry
   finish
 endif
 

@@ -91,14 +91,19 @@ zmodload zsh/datetime
 
 # Older servers without the marker keep refreshing on every command.
 if [[ -n "$TMUX" ]]; then
-  _dotfiles_tmux_env_stamp="${${TMUX%,*}%,*}.coderabbit-env"
+  _dotfiles_tmux_server="${TMUX%,*}"
+  _dotfiles_tmux_env_stamp="${_dotfiles_tmux_server%,*}.coderabbit-env"
+  _dotfiles_tmux_server=${_dotfiles_tmux_server##*,}
 fi
 
 function _dotfiles_refresh_tmux_environment() {
-  local entry environment generation
+  local entry environment server generation
   local stamp=$_dotfiles_tmux_env_stamp
-  if [[ -f "$stamp" && -O "$stamp" && ! -L "$stamp" ]] && read -r generation < "$stamp"; then
+  if [[ -f "$stamp" && -O "$stamp" && ! -L "$stamp" ]] &&
+     read -r server generation < "$stamp" && [[ "$server" == "$_dotfiles_tmux_server" ]]; then
     [[ -n "$generation" && "$generation" == "$_dotfiles_tmux_env_generation" ]] && return 0
+  else
+    generation=''
   fi
   environment=$(tmux show-environment 2>/dev/null) || return 0
   _dotfiles_tmux_env_generation=$generation

@@ -144,24 +144,27 @@ class WorkflowTest(unittest.TestCase):
     def test_shell_refreshes_tmux_environment_only_when_it_changes(self):
         self.shell_fixture()
         marker = self.home / "socket,name.coderabbit-env"
-        marker.write_text("first\n")
+        marker.write_text("123 first\n")
         self.env["TMUX"] = f"{self.home}/socket,name,123,0"
         self.env["MARKER"] = str(marker)
         self.stub("tmux", """test "$1" = show-environment || exit 97
           echo call >> "$TRACE"
-          if test "$(cat "$MARKER")" = first; then
+          if test "$(cat "$MARKER")" = '123 first'; then
             printf '%s\n' 'SSH_AUTH_SOCK=/tmp/first socket' 'DO_NOT_IMPORT=bad'
           else
             printf '%s\n' '-SSH_AUTH_SOCK' 'DISPLAY=:42'
           fi""")
         out = self.interact(
             b'[[ $SSH_AUTH_SOCK == "/tmp/first socket" && -z $DO_NOT_IMPORT ]] || exit 91\n'
-            b'print second > "$MARKER"\n'
+            b'print "123 second" > "$MARKER"\n'
             b'[[ ! -v SSH_AUTH_SOCK && $DISPLAY == :42 ]] || exit 92\n'
+            b'print "456 stale" > "$MARKER"\n'
+            b'true\n'
+            b'true\n'
             b'exit 0\n'
         )
         self.assertNotIn("command not found", out)
-        self.assertEqual(self.trace.read_text(), "call\ncall\n")
+        self.assertEqual(self.trace.read_text(), "call\n" * 5)
 
     def test_correction_command_loads_once_on_first_use(self):
         prompt = self.copy("sw/assets/zsh-prompt.zsh", "sw/assets/zsh-prompt.zsh")
@@ -296,12 +299,22 @@ function zicdreplay() { :; }
             self.fail("tmux did not publish an environment generation")
 
         try:
-            self.run_command("tmux", "-f", str(config), "new-session", "-d", "/bin/sleep", "20")
+            self.run_command("tmux", "-f", str(config), "new-session", "-d", "-s", "first", "/bin/sleep", "20")
             socket = self.run_command("tmux", "display-message", "-p", "#{socket_path}").stdout.strip()
             marker = Path(f"{socket}.coderabbit-env")
             initial_marker = wait_for_generation(marker)
+            server = self.run_command("tmux", "display-message", "-p", "#{pid}").stdout.strip()
+            self.assertEqual(initial_marker.split()[0], server)
             self.run_command("tmux", "set-environment", "SSH_AUTH_SOCK", "/tmp/fixture-ssh")
-            wait_for_generation(marker, initial_marker)
+            changed = wait_for_generation(marker, initial_marker)
+            self.run_command("tmux", "new-session", "-d", "-s", "second", "/bin/sleep", "20")
+            wait_for_generation(marker, changed)
+            split = self.run_command(
+                "tmux", "split-window", "-d", "-P", "-F", "#{pane_id}", "-t", "first:", "/bin/sleep", "20",
+            ).stdout.strip()
+            before_move = marker.read_text()
+            self.run_command("tmux", "join-pane", "-d", "-s", split, "-t", "second:")
+            wait_for_generation(marker, before_move)
             copy_keys = self.run_command("tmux", "list-keys", "-T", "copy-mode-vi").stdout
             self.assertRegex(copy_keys, r"\bv\s+send-keys -X begin-selection")
             self.assertRegex(copy_keys, r"\bC-v\s+send-keys -X rectangle-toggle")
